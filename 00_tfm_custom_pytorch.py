@@ -170,13 +170,11 @@ print(f"Peak Load Threshold (Top 20% of TRAIN): {peak_threshold_kw:.4f} kW (scal
 # 2. Sequence Windowing Helpers
 # ==============================================================================
 def create_windowed_tensors(X_data, y_data, lookback, horizon):
-    X_seq, y_seq = [], []
-    for i in range(len(X_data) - lookback - horizon + 1):
-        X_seq.append(X_data[i : i + lookback])
-        y_seq.append(y_data[i + lookback : i + lookback + horizon])
-    X_t = torch.tensor(np.array(X_seq, dtype=np.float32))
-    y_t = torch.tensor(np.array(y_seq, dtype=np.float32))
-    return X_t, y_t, np.array(X_seq, dtype=np.float32), np.array(y_seq, dtype=np.float32)
+    X_win = np.lib.stride_tricks.sliding_window_view(X_data[:-horizon], window_shape=lookback, axis=0).transpose(0, 2, 1)
+    y_win = np.lib.stride_tricks.sliding_window_view(y_data[lookback:], window_shape=horizon, axis=0)
+    X_np = np.ascontiguousarray(X_win, dtype=np.float32)
+    y_np = np.ascontiguousarray(y_win, dtype=np.float32)
+    return torch.from_numpy(X_np), torch.from_numpy(y_np), X_np, y_np
 
 # ==============================================================================
 # 3. Model Architecture (Inverted Variate-Centric Transformer with Dual-Context Head)
@@ -334,9 +332,14 @@ class InvertedCustomTransformer(nn.Module):
             self.use_disentangled_proj = True
             self.endo_proj = nn.Linear(lookback, d_model)
             self.exo_proj  = nn.Linear(lookback, d_model)
+            self.register_buffer("endo_idx_buf", torch.as_tensor(endo_indices, dtype=torch.long))
+            self.register_buffer("exo_idx_buf", torch.as_tensor(exo_indices, dtype=torch.long))
         else:
             self.use_disentangled_proj = False
             self.variate_proj = nn.Linear(lookback, d_model)
+
+        self.register_buffer("eye_d_model", torch.eye(d_model).unsqueeze(0))
+        self.register_buffer("eye_num_heads", torch.eye(num_heads).unsqueeze(0))
 
         self.drop_in = nn.Dropout(dropout_rate)
 
@@ -374,12 +377,12 @@ class InvertedCustomTransformer(nn.Module):
 
         # Disentangled EEO Variate Projection (+ optional Multi-Scale Endogenous Front-End)
         if self.use_disentangled_proj:
-            tokens = torch.empty(B, self.num_variates, self.d_model, device=x.device)
-            x_endo = x_inv[:, self.endo_indices, :]
+            tokens = torch.empty(B, self.num_variates, self.d_model, device=x.device, dtype=x.dtype)
+            x_endo = x_inv[:, self.endo_idx_buf, :]
             if self.use_multiscale_frontend:
                 x_endo = self.ms_frontend(x_endo)
-            tokens[:, self.endo_indices, :] = self.endo_proj(x_endo)
-            tokens[:, self.exo_indices, :]  = self.exo_proj(x_inv[:, self.exo_indices, :])
+            tokens[:, self.endo_idx_buf, :] = self.endo_proj(x_endo)
+            tokens[:, self.exo_idx_buf, :]  = self.exo_proj(x_inv[:, self.exo_idx_buf, :])
         else:
             x_var = self.ms_frontend(x_inv) if self.use_multiscale_frontend else x_inv
             tokens = self.variate_proj(x_var)
@@ -409,9 +412,8 @@ class InvertedCustomTransformer(nn.Module):
         Vectorized Batched Orthogonal Regularization across Attention Subspaces
         and Disentangled EEO Feature Projection Subspaces.
         """
-        ref_device = self.endo_proj.weight.device if self.use_disentangled_proj else self.variate_proj.weight.device
         if strength <= 0.0 and inter_head_strength <= 0.0 and eeo_strength <= 0.0:
-            return torch.tensor(0.0, device=ref_device)
+            return torch.zeros((), device=self.eye_d_model.device)
 
         q_weights = [layer.q_proj.weight for layer in self.all_attn_layers]
         k_weights = [layer.k_proj.weight for layer in self.all_attn_layers]
@@ -422,13 +424,12 @@ class InvertedCustomTransformer(nn.Module):
         stacked_v_out = torch.stack(v_weights + out_weights, dim=0)   # [2 * num_layers, d_model, d_model]
         all_weights = torch.cat([stacked_qk, stacked_v_out], dim=0)   # [4 * num_layers, d_model, d_model]
 
-        penalty = torch.tensor(0.0, device=all_weights.device)
+        penalty = torch.zeros((), device=all_weights.device)
 
         # 1. Batched Intra-Matrix Isometry (across all Q, K, V, Out weight matrices)
         if strength > 0.0:
             wt_w = torch.bmm(all_weights.transpose(1, 2), all_weights)
-            eye = torch.eye(self.d_model, device=all_weights.device).unsqueeze(0)
-            penalty = penalty + strength * torch.sum((wt_w - eye) ** 2)
+            penalty = penalty + strength * torch.sum((wt_w - self.eye_d_model) ** 2)
 
         # 2. Batched Inter-Head Diversity (across Q and K matrices)
         num_qk = stacked_qk.size(0)
@@ -436,7 +437,7 @@ class InvertedCustomTransformer(nn.Module):
             w_heads_flat = stacked_qk.view(num_qk, self.num_heads, -1)
             head_norms = torch.norm(w_heads_flat, dim=-1, keepdim=True) + 1e-8
             norm_gram = torch.bmm(w_heads_flat, w_heads_flat.transpose(1, 2)) / (head_norms * head_norms.transpose(1, 2))
-            off_diag = norm_gram - torch.eye(self.num_heads, device=all_weights.device).unsqueeze(0)
+            off_diag = norm_gram - self.eye_num_heads
             inter_loss = torch.sum(off_diag ** 2) / (self.num_heads * (self.num_heads - 1))
             penalty = penalty + inter_head_strength * inter_loss
 
@@ -449,6 +450,15 @@ class InvertedCustomTransformer(nn.Module):
             penalty = penalty + eeo_strength * eeo_loss
 
         return penalty
+
+
+def make_adam_optimizer(params, lr, weight_decay, dev):
+    if dev.type == 'cuda':
+        try:
+            return optim.Adam(params, lr=lr, weight_decay=weight_decay, fused=True)
+        except Exception:
+            pass
+    return optim.Adam(params, lr=lr, weight_decay=weight_decay)
 
 
 # Alias for backward compatibility
@@ -672,7 +682,7 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
     results_data["total_parameters"] = total_params
 
     criterion = nn.MSELoss()
-    optimizer = optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+    optimizer = make_adam_optimizer(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY, dev=device)
     scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=LR_SCHEDULER_PATIENCE, min_lr=1e-5)
 
     epochs = 200
@@ -687,7 +697,7 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
     epoch_pbar = tqdm(range(1, epochs + 1), desc=f"Seed {SEED} Training", leave=True)
     for epoch in epoch_pbar:
         model.train()
-        train_loss = 0.0
+        train_loss_acc = torch.zeros((), device=device)
         perm = torch.randperm(n_train, device=device)
         reg_mult = get_orthogonal_reg_multiplier(epoch, epochs, warmup_ratio=0.25, min_ratio=0.1)
         for b_i in range(n_batches_train):
@@ -717,13 +727,13 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
-            train_loss += forecast_loss.item() * BATCH_SIZE
+            train_loss_acc += forecast_loss.detach()
 
-        train_loss /= (n_batches_train * BATCH_SIZE)
+        train_loss = float(train_loss_acc.item() / max(1, n_batches_train))
 
         # Validation
         model.eval()
-        val_loss = 0.0
+        val_loss_acc = torch.zeros((), device=device)
         eval_batch_size = 1024
         with torch.inference_mode():
             for v_i in range(0, n_val, eval_batch_size):
@@ -731,9 +741,9 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
                 batch_y = y_val_dev[v_i : v_i + eval_batch_size]
                 out = model(batch_X)
                 loss = compute_composite_forecast_loss(out, batch_y, alpha=0.5, beta=0.05)
-                val_loss += loss.item() * batch_X.size(0)
+                val_loss_acc += loss.detach() * batch_X.size(0)
 
-        val_loss /= n_val
+        val_loss = float(val_loss_acc.item() / n_val)
         scheduler.step(val_loss)
 
         train_loss_history.append(float(train_loss))
