@@ -62,25 +62,16 @@ This workspace operates as part of a tightly coupled **4-Pillar Scientific Ecosy
                                         | (Theory, Invariants & Architecture)
                                         v
 +---------------------------------------+---------------------------------------+
-|                  PILLAR 2: HYPERPARAMETER OPTIMIZATION                        |
-|        Location: C:\Users\chaya\Documents\Program\Practice\hyperparameter_tuning |
-|                           Repo: golfdesu/HPO                                  |
-|  - 32 HPO Scripts (00_hpo_*.py to 31_hpo_*.py)                                |
-|  - Optuna TPE Search (50 trials, 30 epochs, patience 10)                      |
-|  - Parsimony Selection Rule (Hastie et al., 2009; epsilon = 0.01)             |
-|  - Master Production Configs: configs/selected_production_params.json         |
-+---------------------------------------+---------------------------------------+
-                                        | (Selected Parsimonious Hyperparameters)
-                                        v
-+---------------------------------------+---------------------------------------+
-|                 PILLAR 3: MULTI-SEED BENCHMARK SUITE                          |
-|               Location: C:\Users\chaya\Documents\Program\Practice\model        |
-|                         Repo: golfdesu/my-model                               |
-|  - 32 Benchmark Models (00_*.py to 31_*.py)                                   |
-|  - 10-Seed Robustness Evaluation ([42, 123, ..., 9999])                       |
-|  - 9 Evaluation Metrics + VRAM + Runtime + Multi-step Loss Tracking           |
-|  - Output Directory: outputs/<dataset>/<model_name>/                          |
-|  - Aggregation Engine: tools/aggregate_benchmark.py                           |
+| **PILLAR 2 + 3 (Unified Monorepo Here)** |
+| Location: `C:\Users\chaya\Documents\Program\Practice\model` |
+| Repo: `golfdesu/my-model` (Legacy `Practice\hyperparameter_tuning` / `golfdesu/HPO` retained read-only as archive) |
+| - Shared Architecture Engine: `architectures/model00_v9.py` (Single Source of Truth) |
+| - Hyperparameter Optimization (`hpo/`): 10 Active Optuna TPE Scripts (`00_hpo_*.py`–`28_hpo_*.py`) |
+| - End-to-End Orchestrator: `pipeline/run_hpo_to_benchmark.py` (HPO -> Parsimony epsilon=0.01 -> 10-Seed Benchmark) |
+| - Master Production Configs: `configs/selected_production_params*.json` |
+| - Production Benchmark Models: `00_*.py`–`31_*.py` (10-Seed Evaluation: `[42, 123, ..., 9999]`) |
+| - Unified SLURM Scripts: `slurm/` (including `slurm/hpo/` and `run_pipeline_00_v9_*_h100.sbatch`) |
+| - Outputs & Aggregation: `outputs/<dataset>/<model_name>/`, `docs/`, `tools/aggregate_benchmark.py` |
 +---------------------------------------+---------------------------------------+
                                         | (Raw Results JSON & Predictions NPZ)
                                         v
@@ -110,7 +101,7 @@ Whenever agents need theoretical context, literature review details, mathematica
 - **`00_MLE_Foundations_Reference.md`**: Master 189-topic mathematical & theoretical foundations reference (Linear Algebra, Calculus & Backpropagation, Stochastic Modeling, Optimization & Loss Landscapes, Attention Linear Algebra, Signal Processing & Time Series Decomposition). Essential for guiding architectural upgrades and mathematical rigor for Model 00.
 
 ### 1.2 Cross-Workspace Pipeline & Transitions
-- **Tuning (`../hyperparameter_tuning/`)**: Conducts 50-trial Optuna HPO and parsimony selection (`configs/selected_production_params.json`).
+- **Unified Tuning & Pipeline (`hpo/` & `pipeline/run_hpo_to_benchmark.py`)**: Conducts 50-trial Optuna HPO (`Train 60% / Val 20%`), applies $\epsilon = 0.01$ parsimony selection (`00_selected_params_<tag>.json` + `configs/selected_production_params*.json`), and chains straight into 10-seed evaluation via `PARAMS_JSON` while keeping shared Model 00 code in `architectures/model00_v9.py` (legacy `../hyperparameter_tuning/` is retained read-only as archive).
 - **Benchmarking (Here)**: Implements production architectures with selected parameters, running 10-seed deterministic evaluation (`SEEDS = [42, 123, 456, 789, 1024, 2024, 2025, 2026, 3407, 9999]`). Raw results output to `outputs/<dataset>/<model_name>/` and root `<model_id>_results.json`.
 - **Aggregation & Summary (Here)**: Run `python tools/aggregate_benchmark.py` to compile all results into LaTeX tables (`docs/benchmark_summary.tex`), Markdown tables (`docs/benchmark_summary.md`), CSV files (`outputs/benchmark_summary.csv`), and initial summary plots in `plots/`.
 - **Publication Graphics & 4K Visualization (`../bencmark/`)**: Run `python generate_figures.py all` in `../bencmark/` to produce all 316+ publication-grade 4K figures across rankings, Pareto frontier, 24h degradation curves, multi-horizon profiles, and per-seed convergence ribbons. All outputs and docs remain synchronized in real time via directory junctions.

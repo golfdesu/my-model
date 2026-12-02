@@ -2,9 +2,17 @@
 /*
 !/**/
 
-# 2. Whitelist numbered experiment scripts and environment dependencies
+# 2. Whitelist numbered experiment scripts, unified monorepo modules, and dependencies
 ![0-9]*
 !**/[0-9]*
+!architectures/
+!architectures/*.py
+!pipeline/
+!pipeline/*.py
+!hpo/
+!hpo/[0-9]*.py
+!slurm/
+!slurm/**/*.sbatch
 !requirements.txt
 !.gitignore
 !README.md
@@ -40,7 +48,12 @@ docs/
 logs/
 plots/
 tools/
+hpo/best_params/
+hpo/archive/
+hpo/docs/
+hpo/outputs/
 secret vault.txt
+session.txt
 *vault*.txt
 
 
@@ -49,5 +62,6 @@ secret vault.txt
 *_predictions.npz
 *_best.pt
 *_best_params*.json
+*_selected_params*.json
 outputs/
 outputs/**

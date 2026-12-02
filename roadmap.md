@@ -1,9 +1,9 @@
 # 🚀 Master Q1 Publication & Thesis Defense Roadmap
 
 > **Repository:** `golfdesu/my-model` (`C:\Users\chaya\Documents\Program\Practice\model`)  
-> **Consolidated From:** `.wikiskill/wiki/benchmark_status.md`, `docs/paper_alignment_report_01_31.md`, `Obsidian\Thesis\fast_track_thesis_strategy.md` (upgraded to v8), and `Obsidian\Thesis\electrical_engineering_strategy.md`  
-> **Flagship Architecture:** **Model 00 v8** (`v8_gated_residual_composite`, 456,080 parameters)  
-> **Overall Readiness:** **~85%** (Core 32-model × 10-seed experiments & 122-paper corpus complete; statistical tests, unified v8 tables/figures, deviated-baseline disclosure/fixes, and manuscript drafting remain)  
+> **Consolidated From:** `.wikiskill/wiki/benchmark_status.md`, `docs/paper_alignment_report_01_31.md`, `Obsidian\Thesis\fast_track_thesis_strategy.md` (upgraded to v9), and `Obsidian\Thesis\electrical_engineering_strategy.md`  
+> **Flagship Architecture:** **Model 00 v9** (`v9_multiscale_nonneg_peak`, 456,127 parameters)  
+> **Overall Readiness:** **~90%** (Core 32-model × 10-seed experiments, Model 00 v9 + Wilcoxon/DM significance tests & 122-paper corpus complete; baseline deviation resolution, cross-dataset table re-aggregation, and manuscript drafting remain)  
 > **Last Updated:** 2026-12-02
 
 ---
@@ -14,20 +14,22 @@
 | Pillar | Workspace Path | Current Status |
 |---|---|---|
 | **Pillar 1: Literature & Gaps** | `C:\Users\chaya\Documents\Obsidian\Thesis` | ✅ **100% Ready** — 122 ingested papers, 559 extracted gaps, 122 BibTeX entries, 0 broken links |
-| **Pillar 2: HPO Engine** | `C:\Users\chaya\Documents\Program\Practice\hyperparameter_tuning` | ✅ **Complete** — 32 Optuna TPE HPO scripts + 1-SE parsimony configs |
-| **Pillar 3: Benchmark Suite (Here)** | `C:\Users\chaya\Documents\Program\Practice\model` | 🟡 **~85% Ready** — 32 models × 10 seeds complete, Model 00 v8 #1 overall; needs significance tests, v8 table resync & 5 deviated-model resolution |
-| **Pillar 4: 4K Figure Engine** | `C:\Users\chaya\Documents\Program\Practice\bencmark` | 🟡 **Ready to Regenerate** — `generate_figures.py` ready; rerun after v8 table aggregation |
-| **Companion: Defense Slides** | `C:\Users\chaya\Documents\Progress` | ⏳ **Pending Final Sync** — sync once v8 tables, $p$-values & 4K figures are finalized |
+| **Pillar 2: HPO Engine** | `C:\Users\chaya\Documents\Program\Practice\hyperparameter_tuning` | ✅ **Complete** — 32 Optuna TPE HPO scripts + v9 HPO results (`Trial 26` Caltech, `Trial 44` JPL) |
+| **Pillar 3: Benchmark Suite (Here)** | `C:\Users\chaya\Documents\Program\Practice\model` | 🟡 **~90% Ready** — Model 00 v9 #1 overall + Wilcoxon/DM tests done (`docs/statistical_significance_v9.md`); needs 5 deviated-model resolution & full table re-aggregation |
+| **Pillar 4: 4K Figure Engine** | `C:\Users\chaya\Documents\Program\Practice\bencmark` | 🟡 **Partially Updated** — `alr_fix` v9 figures done; rerun `generate_figures.py all` after full table aggregation |
+| **Companion: Defense Slides** | `C:\Users\chaya\Documents\Progress` | ⏳ **Pending Final Sync** — sync once full tables & 4K figures are finalized |
 
-### 2. Verified Model 00 v8 Headline Results (10 Seeds)
-> Seeds: `[42, 123, 456, 789, 1024, 2024, 2025, 2026, 3407, 9999]` (`best_seed = 1024`)  
-> Sources: `outputs/alr_fix/acn_caltech_v3/00_tfm_custom_pytorch_v8/00_tfm_custom_pytorch_caltech_results.json` & `outputs/alr_fix/acn_jpn_v3/00_tfm_custom_pytorch_v8/00_tfm_custom_pytorch_jpl_results.json`
+### 2. Verified Model 00 v9 Headline Results (10 Seeds)
+> Seeds: `[42, 123, 456, 789, 1024, 2024, 2025, 2026, 3407, 9999]` (`best_seed`: Caltech `123`, JPL `2026`)  
+> Sources: `outputs/alr_fix/acn_caltech_v3/00_tfm_custom_pytorch_v9/00_tfm_custom_pytorch_caltech_results.json` & `outputs/alr_fix/acn_jpn_v3/00_tfm_custom_pytorch_v9/00_tfm_custom_pytorch_jpl_results.json`
 
-| Dataset (`v3` w/ Weather) | MAE ↓ | RMSE ↓ | $R^2$ ↑ | WAPE (%) ↓ | Rank / 32 | Peak VRAM (MB) |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Caltech** (`acn_caltech_v3`) | **4.9421 ± 0.1484** | 7.7435 ± 0.3312 | 0.6865 ± 0.0271 | 58.04% ± 1.74% | **#1** 🏆 | 574.8 |
-| **JPL** (`acn_jpl`) | **9.3439 ± 0.1656** | 18.0089 ± 0.2662 | **0.8300 ± 0.0050** | **32.27% ± 0.57%** | **#1** 🏆 | 505.8 |
-| **Cross-Dataset Overall** | **Avg Rank = 2.25** | — | — | — | **Global #1** 🏆 | — |
+| Dataset (`v3` w/ Weather) | MAE ↓ | RMSE ↓ | $R^2$ ↑ | WAPE (%) ↓ | Negative % ↓ | Rank / 32 | Runtime / Seed |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Caltech** (`acn_caltech_v3`) | **4.7593 ± 0.0890** | **7.4765 ± 0.1583** | **0.7082 ± 0.0125** | **55.89% ± 1.05%** | **0.00%** | **#1** 🏆 | 90.1s |
+| **JPL** (`acn_jpl`) | **9.0597 ± 0.1127** | 18.0134 ± 0.2868 | 0.8299 ± 0.0054 | **31.29% ± 0.39%** | **0.00%** | **#1** 🏆 | 107.7s |
+| **Cross-Dataset Overall** | **Avg Rank = 2.25** | — | — | — | **0.00%** | **Global #1** 🏆 | — |
+
+> **Statistical Proof (`docs/statistical_significance_v9.md`):** On Caltech V3, Model 00 v9 beats v8 (`8/10` seeds, Wilcoxon MAE $p=0.0273$), iTransformer (`9/10`, Wilcoxon $p=0.0137$, DM $p=0.0115$), Crossformer (`10/10`, Wilcoxon $p=0.0020$, DM $p=0.0111$), ModernTCN (`10/10`, Wilcoxon $p=0.0020$, DM $p=0.0040$), and all remaining Elite-8 baselines (`10/10`, DM $p<0.0001$). On JPL V3, Model 00 v9 beats v8 (`9/10`, Wilcoxon MAE $p=0.0059$) and iTransformer (`10/10`, Wilcoxon MAE $p=0.0020$, RMSE $p=0.0273$).
 
 ---
 
@@ -51,15 +53,9 @@ flowchart TD
 ### Phase 1: Statistical Rigor & Baseline Alignment Resolution
 > **Goal:** Eliminate Reviewer #2 objections on statistical significance and baseline architectural fidelity.
 
-- [ ] **1.1 Run Wilcoxon Signed-Rank & Diebold-Mariano (DM) Significance Tests**
-  - Compare **Model 00 v8** 10-seed predictions/errors (`outputs/alr_fix/acn_caltech_v3/00_tfm_custom_pytorch_v8/`, `outputs/alr_fix/acn_jpn_v3/00_tfm_custom_pytorch_v8/`) against top baselines:
-    - `07_tfm_itfm_pytorch` (iTransformer)
-    - `28_crossformer_baseline_pytorch` (Crossformer)
-    - `27_moderntcn_baseline_pytorch` (ModernTCN)
-    - `18_lightgbm_baseline` (LightGBM)
-    - `03_tfm_encdec_pytorch` (Seq2Seq Transformer)
-  - Generate a publication-ready LaTeX table with $p$-values (`*` $p < 0.05$, `**` $p < 0.01$).
-  - *Skill:* Use `/benchmark-analyzer` in `Obsidian\Thesis`.
+- [x] **1.1 Run Wilcoxon Signed-Rank & Diebold-Mariano (DM) Significance Tests**
+  - Completed via `tools/run_statistical_tests.py` comparing **Model 00 v9** against v8, iTransformer (`07`), Crossformer (`28`), ModernTCN (`27`), TCN (`23`), Informer (`04`), LightGBM (`18`), Seq2Seq (`03`), and Elite-8 baselines (`01, 06, 10, 13, 17, 24`).
+  - Outputs saved to `docs/statistical_significance_v9.md` and `docs/statistical_significance_v9.tex` (`*` $p < 0.05$, `**` $p < 0.01$, `***` $p < 0.001$).
 - [ ] **1.2 Resolve or Explicitly Relabel the 5 Deviated Baselines (`docs/paper_alignment_report_01_31.md`)**
   - All 32 models (`00` + `01–31`) have already been audited (`00` + root scripts: 9/9 ALIGNED in `configs/paper_alignment_state.json`; `01–31`: 26 ALIGNED, 5 DEVIATED in `docs/paper_alignment_report_01_31.md`).
   - Decide **fix & re-run** vs **explicitly relabel as simplified/adapted variants** in manuscript tables for:
@@ -174,8 +170,8 @@ flowchart TD
 | 1 | **122-Paper Corpus & BibTeX** | 0 broken links, 122 verified `.bib` entries (`Thesis`) | ✅ Done |
 | 2 | **32-Model × 10-Seed Benchmark** | Caltech & JPL (w/ & w/o weather) complete | ✅ Done |
 | 3 | **Baseline Alignment Resolution** | 32/32 audited; resolve or relabel 5 DEVIATED baselines (`02, 14, 15, 16, 28`) | ⏳ Pending |
-| 4 | **Statistical Significance** | Wilcoxon + Diebold-Mariano $p$-values vs top baselines | ⏳ Pending |
-| 5 | **Table & Figure Parity** | `docs/benchmark_summary.*` & 4K plots match v8 exact numbers | ⏳ Pending |
-| 6 | **Complete Ablation Story** | `2×2` (EEO/Ortho) + `v7 → v8` progression table | ⏳ Pending |
+| 4 | **Statistical Significance** | Wilcoxon + Diebold-Mariano $p$-values vs top baselines (`docs/statistical_significance_v9.*`) | ✅ Done |
+| 5 | **Table & Figure Parity** | `docs/benchmark_summary.*` & 4K plots match v9 (`4.7593` Caltech / `9.0597` JPL) | 🟡 In Progress (`alr_fix` figures done) |
+| 6 | **Complete Ablation Story** | `2×2` (EEO/Ortho) + `v7 → v8 → v9` progression table | ⏳ Pending |
 | 7 | **Compiled LaTeX Manuscript** | Zero undefined `\cite{}` or `\ref{}`, advisor-approved | ⏳ Pending |
 | 8 | **Reviewer #2 Stress-Test** | All potential objections answered with empirical evidence | ⏳ Pending |

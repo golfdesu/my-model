@@ -2,10 +2,11 @@
 
 A high-performance multi-seed benchmarking and publication engine for Electric Vehicle (EV) aggregate charging load forecasting, evaluating **32 deep learning, state-space, tree-based, and statistical architectures** across deterministic seeds.
 
-Part of the **3-Pillar Scientific Research Ecosystem**:
+Part of the **4-Pillar Scientific Research Ecosystem (Unified HPO + Benchmark Monorepo)**:
 1. **Obsidian Thesis Vault**: Theoretical foundations, mathematical proofs, literature digests, and BibTeX citations.
-2. **Hyperparameter Optimization (`../hyperparameter_tuning`)**: Optuna TPE search with the 1-SE parsimony rule (*Hastie et al., 2009*).
+2. **Hyperparameter Optimization & End-to-End Pipeline (`hpo/`, `pipeline/`, `architectures/`)**: Optuna TPE search, automated $\epsilon = 0.01$ parsimony selection (*Hastie et al., 2009*), and shared Model 00 architecture module (`architectures/model00_v9.py`) merged into this monorepo (legacy `../hyperparameter_tuning` retained read-only as archive).
 3. **Multi-Seed Benchmark Suite (This Repository)**: 10-seed robustness evaluation, hardware profiling, and automated publication tables/plots.
+4. **Publication Visualization Engine (`../bencmark`)**: 4K publication figures linked via directory junctions.
 
 ---
 
@@ -22,9 +23,14 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Run Single Model Benchmark (10 Seeds)
+### 2. Run Single Model Benchmark or End-to-End Pipeline
 ```bash
-# Run Proposed Custom Transformer (Model 00)
+# Run End-to-End Pipeline: Optuna HPO -> Parsimony Selection -> 10-Seed Benchmark (Model 00 v9)
+python pipeline/run_hpo_to_benchmark.py --dataset acn_caltech_ready_v3
+python pipeline/run_hpo_to_benchmark.py --dataset acn_jpl_ready_v3
+
+# Or run HPO standalone / 10-seed Benchmark standalone
+python hpo/00_hpo_tfm_custom_pytorch.py
 python 00_tfm_custom_pytorch.py
 
 # Or any canonical baseline (e.g., PatchTST, iTransformer, S-Mamba)
@@ -33,7 +39,13 @@ python 06_tfm_ptst_pytorch.py
 
 ### 3. Run on HPC Cluster (SLURM)
 ```bash
-sbatch run_benchmark_00_custom.sbatch
+# End-to-end Pipeline on H100 (HPO -> Parsimony -> 10-Seed)
+sbatch slurm/run_pipeline_00_v9_caltech_h100.sbatch
+sbatch slurm/run_pipeline_00_v9_jpl_h100.sbatch
+
+# Benchmark-only / HPO-only jobs
+sbatch slurm/run_benchmark_00_v9_caltech_h100.sbatch
+sbatch slurm/hpo/run_hpo_00_v9_caltech_h100.sbatch
 ```
 
 ### 4. Aggregate Results into Publication Tables & Plots
@@ -70,7 +82,7 @@ All models are strictly evaluated under non-negotiable scientific ground truths 
 
 | ID | Model Script | Key Mechanism / Paradigm | Provenance / Canonical Reference |
 |:---|:---|:---|:---|
-| **00** | `00_tfm_custom_pytorch.py` | **Proposed Inverted Custom Transformer** (Inverted Tokens + EEO Subspace Disentanglement + Vectorized Orthogonal Regularization) | **Thesis Contribution** |
+| **00** | `00_tfm_custom_pytorch.py` | **Proposed Inverted Custom Transformer (v9)** (Multi-Scale Front-End + Inverted Tokens + EEO Disentanglement + Dynamic Orthogonal Reg + Non-Neg Gated Readout) | **Thesis Contribution** |
 | **01** | `01_tfm_enc_pytorch.py` | Vanilla Transformer Encoder | Vaswani et al. (NeurIPS 2017) |
 | **02** | `02_tfm_dec_pytorch.py` | Vanilla Transformer Decoder (Causal Autoregressive) | Vaswani et al. (NeurIPS 2017) |
 | **03** | `03_tfm_encdec_pytorch.py` | Full Seq2Seq Transformer (Cross-Attention) | Vaswani et al. (NeurIPS 2017) |
@@ -117,7 +129,7 @@ Evaluated across four benchmark datasets under strict 10-seed deterministic eval
 
 | Overall Rank | Model Architecture | Family | Caltech (w/ Weather) MAE ↓ | Caltech (No Weather) MAE ↓ | JPN (w/ Weather) MAE ↓ | JPN (No Weather) MAE ↓ | Avg Rank |
 |:---:|---|---|:---:|:---:|:---:|:---:|:---:|
-| **1** | `00_tfm_custom_pytorch` | **Custom Proposed** | **4.9421 ± 0.1053 (#1)** 🏆 | 5.1806 ± 0.0671 (#6) | **9.6589 ± 0.3597 (#1)** 🏆 | **9.3842 ± 0.3378 (#1)** 🏆 | **2.25** 🏆 |
+| **1** | `00_tfm_custom_pytorch` | **Custom Proposed (v9)** | **4.7593 ± 0.0890 (#1)** 🏆 | 5.1806 ± 0.0671 (#6) | **9.0597 ± 0.1127 (#1)** 🏆 | **9.3842 ± 0.3378 (#1)** 🏆 | **2.25** 🏆 |
 | 2 | `07_tfm_itfm_pytorch` | Transformer (iTransformer) | 5.0937 ± 0.1477 (#4) | 5.0719 ± 0.1074 (#4) | 10.1964 ± 0.3596 (#3) | 10.0728 ± 0.3305 (#4) | 3.75 |
 | 3 | `28_crossformer_baseline_pytorch` | Transformer (Crossformer) | 5.0004 ± 0.1176 (#2) | 4.9957 ± 0.1424 (#2) | 10.6725 ± 0.5144 (#7) | 10.1673 ± 0.3529 (#6) | 4.25 |
 | 4 | `03_tfm_encdec_pytorch` | Transformer (Seq2Seq) | 5.0528 ± 0.1323 (#3) | 5.0171 ± 0.1212 (#3) | 10.9314 ± 0.3553 (#8) | 10.5545 ± 0.4758 (#8) | 5.50 |
