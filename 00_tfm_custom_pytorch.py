@@ -544,45 +544,53 @@ HORIZON  = 48      # 24 hours forecast (48 * 30 min)
 BATCH_SIZE = 32    # Selected by HPO
 SEEDS = [42, 123, 456, 789, 1024, 2024, 2025, 2026, 3407, 9999]
 
-# Dataset-Specific Parsimonious Hyperparameters
+# Dataset-Specific Parsimonious Hyperparameters (Model 00 v9 HPO)
 if 'jpl' in dataset_name_tag.lower() or 'jpn' in dataset_name_tag.lower():
-    # ACN JPL V3 (Trial 19 Parsimonious)
+    # ACN JPL V3 (v9 HPO Rank 1 / Trial 44: val_loss=0.018153)
     D_MODEL             = 128
     NUM_HEADS           = 8
     D_FF                = 512
     NUM_LAYERS          = 2
-    DROPOUT_RATE        = 0.1
-    LEARNING_RATE       = 0.0001493931976721778
-    WEIGHT_DECAY        = 8.492935741365948e-06
+    DROPOUT_RATE        = 0.05
+    LEARNING_RATE       = 0.00019341535240910567
+    WEIGHT_DECAY        = 1.5729318975399264e-05
     PATIENCE            = 15
     LR_SCHEDULER_PATIENCE = 5
-    ATTN_ORTHOGONAL_REG       = 0.00010565582330168113
-    INTER_HEAD_ORTHOGONAL_REG = 2.7131713354741595e-05
-    EEO_ORTHOGONAL_REG        = 4.344012725210976e-06
-    print("Loaded Parsimonious Parameters for ACN JPL V3 (Trial 19)")
+    ATTN_ORTHOGONAL_REG       = 0.003104286614933595
+    INTER_HEAD_ORTHOGONAL_REG = 0.000123624597275953
+    EEO_ORTHOGONAL_REG        = 7.699995708274368e-05
+    _DEFAULT_SOFTPLUS_BETA    = '5.0'
+    _DEFAULT_LOSS_ALPHA       = '0.7'
+    _DEFAULT_PEAK_WEIGHT      = '0.25'
+    _DEFAULT_UNDER_ASYM       = '0.4'
+    print("Loaded v9 HPO Parameters for ACN JPL V3 (Trial 44)")
 else:
-    # Caltech V3 (Trial 15 Parsimonious)
+    # Caltech V3 (v9 HPO Rank 1 / Trial 26: val_loss=0.012056)
     D_MODEL             = 128
     NUM_HEADS           = 8
     D_FF                = 512
     NUM_LAYERS          = 2
-    DROPOUT_RATE        = 0.2
-    LEARNING_RATE       = 0.0004299749266334553
-    WEIGHT_DECAY        = 2.000844389639091e-06
+    DROPOUT_RATE        = 0.15
+    LEARNING_RATE       = 0.00024910055198627986
+    WEIGHT_DECAY        = 6.218126650879641e-06
     PATIENCE            = 15
     LR_SCHEDULER_PATIENCE = 5
-    ATTN_ORTHOGONAL_REG       = 0.0031134843833110284
-    INTER_HEAD_ORTHOGONAL_REG = 3.099246938221801e-05
-    EEO_ORTHOGONAL_REG        = 1.2016244471675806e-05
-    print("Loaded Parsimonious Parameters for Caltech V3 (Trial 15)")
+    ATTN_ORTHOGONAL_REG       = 4.275656013448743e-06
+    INTER_HEAD_ORTHOGONAL_REG = 5.288110148152165e-05
+    EEO_ORTHOGONAL_REG        = 0.00045954676525575353
+    _DEFAULT_SOFTPLUS_BETA    = '5.0'
+    _DEFAULT_LOSS_ALPHA       = '0.65'
+    _DEFAULT_PEAK_WEIGHT      = '0.3'
+    _DEFAULT_UNDER_ASYM       = '0.1'
+    print("Loaded v9 HPO Parameters for Caltech V3 (Trial 26)")
 
 # v9 Architectural & Loss Controls (env-overridable for clean v9a/v9b/v9c HPC ablations)
 USE_MULTISCALE_FRONTEND = os.environ.get('V9_USE_MULTISCALE', '1') == '1'
 NON_NEGATIVE_HEAD       = os.environ.get('V9_NON_NEGATIVE', '1') == '1'
-SOFTPLUS_BETA           = float(os.environ.get('V9_SOFTPLUS_BETA', '10.0'))
-LOSS_ALPHA              = float(os.environ.get('V9_LOSS_ALPHA', '0.55'))
-PEAK_WEIGHT             = float(os.environ.get('V9_PEAK_WEIGHT', '0.25'))
-UNDER_ASYM              = float(os.environ.get('V9_UNDER_ASYM', '0.25'))
+SOFTPLUS_BETA           = float(os.environ.get('V9_SOFTPLUS_BETA', _DEFAULT_SOFTPLUS_BETA))
+LOSS_ALPHA              = float(os.environ.get('V9_LOSS_ALPHA', _DEFAULT_LOSS_ALPHA))
+PEAK_WEIGHT             = float(os.environ.get('V9_PEAK_WEIGHT', _DEFAULT_PEAK_WEIGHT))
+UNDER_ASYM              = float(os.environ.get('V9_UNDER_ASYM', _DEFAULT_UNDER_ASYM))
 
 dataset_suffix = "_caltech" if "caltech" in dataset_name_tag.lower() else "_jpl"
 output_json_filename = "00_tfm_custom_pytorch_results.json"
