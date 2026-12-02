@@ -3,12 +3,13 @@
 
 # # 00_tfm_custom_pytorch.py
 # Model 00 (Proposed): Inverted Variate-Centric Custom Transformer in PyTorch (L=96, H=48)
-# Version: v8 (Adaptive Gated Residual Dual-Pathway & Composite Balanced Regularization)
+# Version: v9 (Multi-Scale Endogenous Front-End + Differentiable Non-Negative Gated Readout + Peak-Aware Composite Loss)
 # Key Architectural Mechanisms:
+# - Residual Multi-Scale Depthwise Temporal Front-End (k=3, 11, 25) on Endogenous Variates
 # - Inverted Variate Tokenization: Each variate time series is projected into a d_model token
 # - Endogenous-Exogenous Subspace Disentanglement: Dual input projection layers (endo_proj & exo_proj)
-# - Adaptive Gated Residual Readout Head: Decoupled direct target pathway + gated cross-variate context MLP
-# - Composite Balanced Forecast Loss: Joint MSE (L2 outlier/surge variance control) + Smooth L1 (median MAE alignment)
+# - Adaptive Gated Residual Readout Head + Differentiable Non-Negative Softplus Output (0% negative kW)
+# - Peak-Aware Composite Balanced Forecast Loss: Weighted MSE + Smooth L1 with mild peak/underprediction emphasis
 # - Dynamic Cosine-Annealed Orthogonal Regularization:
 #     * Early Representation Learning: Full isometric penalty on Q, K, V, Out + inter-head + EEO decoupling
 #     * Late Convergence Fine-Tuning: Cosine decay relaxing algebraic constraints for optimal task loss minimum
@@ -160,9 +161,10 @@ exo_indices = [i for i, c in enumerate(cols) if c in exo_col_names]
 endo_indices = [i for i, c in enumerate(cols) if c not in exo_col_names] + [TARGET_CH_IDX]
 print(f"  -> EEO Subspace Partition: {len(endo_indices)} Endogenous Variates, {len(exo_indices)} Exogenous Weather Variates")
 
-# Compute Peak Load Threshold (Top 20% of TRAIN in actual kW)
+# Compute Peak Load Threshold (Top 20% of TRAIN in actual kW and MinMax-scaled space — zero leakage)
 peak_threshold_kw = float(np.percentile(df['kWhDelivered'].iloc[:train_len], 80))
-print(f"Peak Load Threshold (Top 20% of TRAIN): {peak_threshold_kw:.4f} kW")
+peak_threshold_scaled = float(np.percentile(y_train_scaled, 80))
+print(f"Peak Load Threshold (Top 20% of TRAIN): {peak_threshold_kw:.4f} kW (scaled: {peak_threshold_scaled:.4f})")
 
 # ==============================================================================
 # 2. Sequence Windowing Helpers
@@ -232,25 +234,51 @@ class FastMHA(nn.Module):
         return self.out_proj(attn_out)
 
 
+class MultiScaleTemporalFrontEnd(nn.Module):
+    """
+    Lightweight Residual Multi-Scale Depthwise Temporal Front-End (v9 Upgrade).
+    Applies shared odd-kernel 1D convolutions (k=3, 11, 25) along each endogenous
+    variate's lookback sequence before linear variate projection, preserving the exact
+    [d_model, lookback] shape of endo_proj.weight for EEO orthogonality.
+    """
+    def __init__(self, kernels=(3, 11, 25), init_scale=0.1):
+        super().__init__()
+        self.convs = nn.ModuleList([
+            nn.Conv1d(1, 1, kernel_size=k, padding=k // 2)
+            for k in kernels
+        ])
+        self.fuse = nn.Linear(len(kernels), 1)
+        self.res_scale = nn.Parameter(torch.tensor(float(init_scale)))
+
+    def forward(self, x_var):
+        # x_var: [batch, num_vars, lookback]
+        B, N, L = x_var.shape
+        x_flat = x_var.reshape(B * N, 1, L)
+        ms = torch.stack([conv(x_flat).squeeze(1) for conv in self.convs], dim=-1)  # [B*N, L, K]
+        delta = F.gelu(self.fuse(ms)).squeeze(-1).reshape(B, N, L)
+        return x_var + self.res_scale * delta
+
+
 class AdaptiveGatedReadoutHead(nn.Module):
     """
-    Adaptive Gated Residual Readout Head (v8 Architectural Upgrade)
+    Adaptive Gated Residual Readout Head with Differentiable Non-Negative Output (v8/v9)
 
     Decouples the forecasting projection into dual pathways:
     1. Direct Target Pathway (Linear(d_model, horizon)):
        Directly maps the encoded target variate token to the 48-step forecast horizon.
-       Preserves uncorrupted, dropout-free linear mapping of historical load dynamics,
-       matching the baseline inductive strength of iTransformer (Model 07).
     2. Contextual Auxiliary Pathway (MLP: Linear -> GELU -> Dropout -> Linear):
        Projects the global cross-variate mean token embedding to capture auxiliary
        exogenous interactions (ambient weather physics and temporal calendar context).
     3. Learnable Adaptive Step-Wise Gate (Sigmoid(Linear(d_model, horizon))):
-       Modulates the contextual contribution per forecast step. Initialized with
-       bias = -2.0 (initial gate ~ 0.12), ensuring conservative injection that opens
-       only when cross-variate signals reduce prediction error.
+       Initialized with bias = -2.0 (initial gate ~ 0.12) for conservative context injection.
+    4. Differentiable Non-Negative Physics Constraint (v9 Upgrade):
+       Applies F.softplus(..., beta=softplus_beta) so scaled outputs remain strictly >= 0.0,
+       eliminating physically impossible negative EV charging load predictions.
     """
-    def __init__(self, d_model, horizon, dropout_rate=0.1):
+    def __init__(self, d_model, horizon, dropout_rate=0.1, non_negative=True, softplus_beta=10.0):
         super().__init__()
+        self.non_negative = non_negative
+        self.softplus_beta = float(softplus_beta)
         self.direct_proj = nn.Linear(d_model, horizon)
         self.context_mlp = nn.Sequential(
             nn.Linear(d_model, d_model),
@@ -268,38 +296,21 @@ class AdaptiveGatedReadoutHead(nn.Module):
         direct_out = self.direct_proj(target_token)          # [batch, horizon]
         context_out = self.context_mlp(global_context)       # [batch, horizon]
         gate = torch.sigmoid(self.gate_proj(target_token))   # [batch, horizon]
-        return direct_out + gate * context_out
+        raw_out = direct_out + gate * context_out
+        if self.non_negative:
+            return F.softplus(raw_out, beta=self.softplus_beta)
+        return raw_out
 
 
 class InvertedCustomTransformer(nn.Module):
     """
-    Model 00 Inverted Variate-Centric Transformer with EEO Disentangled Embedding
-    and Multi-Head Cross-Variate Orthogonal Regularization (v8 Engine).
-
-    Key Architectural Mechanisms:
-    1. Inverted Variate Tokenization:
-       - Transposes input [batch, lookback, num_variates] to [batch, num_variates, lookback].
-       - Each variate time series is treated as an independent token (Vaswani NLP token analogue).
-       - Eliminates the zero-placeholder decoder query failure mode of standard Seq2Seq.
-    2. Disentangled EEO Variate Projection:
-       - Endogenous tokens (Load history, lag features, calendar features, target load) -> endo_proj: Linear(lookback, d_model)
-       - Exogenous tokens (Ambient weather physics: temp, rhum, wspd, pres, apparent_temp, tempMean) -> exo_proj: Linear(lookback, d_model)
-       - Enforces distinct inductive representations between operational charging dynamics and external meteorological physics.
-    3. Pre-LN RMSNorm + FastMHA Cross-Variate Encoder:
-       - Computes all-to-all cross-variate attention across feature tokens (29 x 29 matrix, lightweight & stable).
-       - Uses RMSNorm for scale invariance and stable condition numbers without mean-shift overhead.
-       - Independent Q, K, V projections to avoid Adam optimizer momentum coupling across orthogonal subspaces.
-    4. Vectorized Cross-Variate Orthogonal Regularization:
-       - Intra-Matrix Isometry: W^T W approx I on Q, K, V, Out projections.
-       - Inter-Head Diversity: Forces heads to attend to distinct variate relationships (Autocorrelation, Calendar, Weather).
-       - EEO Cross-Subspace Orthogonality: Penalizes cross-correlation between endo_proj and exo_proj weight spaces.
-    5. Adaptive Gated Residual Readout Head (v8 Upgrade):
-       - Dual-pathway: uncorrupted target token direct linear projection + gated cross-variate contextual projection.
-       - Solves the readout dilution bottleneck while retaining auxiliary weather/calendar feature interactions.
+    Model 00 Inverted Variate-Centric Transformer with EEO Disentangled Embedding,
+    Multi-Scale Endogenous Front-End, and Multi-Head Cross-Variate Orthogonal Regularization (v9 Engine).
     """
     def __init__(self, lookback, num_features=None, num_variates=None, horizon=48, target_ch_idx=None,
                  d_model=64, num_heads=4, d_ff=256, num_layers=2, dropout_rate=0.1,
-                 endo_indices=None, exo_indices=None):
+                 endo_indices=None, exo_indices=None,
+                 use_multiscale_frontend=True, non_negative=True, softplus_beta=10.0):
         super().__init__()
         self.lookback = lookback
         self.num_variates = num_variates if num_variates is not None else num_features
@@ -311,11 +322,15 @@ class InvertedCustomTransformer(nn.Module):
         self.num_layers = num_layers
         self.endo_indices = endo_indices
         self.exo_indices = exo_indices
+        self.use_multiscale_frontend = bool(use_multiscale_frontend)
 
         assert self.head_dim * num_heads == d_model, "d_model must be divisible by num_heads"
 
-        # Disentangled EEO Variate Projections
-        if endo_indices is not None and exo_indices is not None:
+        if self.use_multiscale_frontend:
+            self.ms_frontend = MultiScaleTemporalFrontEnd(kernels=(3, 11, 25), init_scale=0.1)
+
+        # Disentangled EEO Variate Projections (guarded for no-weather datasets where exo_indices is empty)
+        if endo_indices is not None and exo_indices is not None and len(exo_indices) > 0:
             self.use_disentangled_proj = True
             self.endo_proj = nn.Linear(lookback, d_model)
             self.exo_proj  = nn.Linear(lookback, d_model)
@@ -343,8 +358,11 @@ class InvertedCustomTransformer(nn.Module):
         self.enc_final_norm = RMSNorm(d_model)
         self.drop_enc = nn.Dropout(dropout_rate)
 
-        # Adaptive Gated Residual Readout Head (v8 Upgrade)
-        self.out_head = AdaptiveGatedReadoutHead(d_model, horizon, dropout_rate=dropout_rate)
+        # Adaptive Gated Residual Readout Head (v8/v9)
+        self.out_head = AdaptiveGatedReadoutHead(
+            d_model, horizon, dropout_rate=dropout_rate,
+            non_negative=non_negative, softplus_beta=softplus_beta
+        )
 
         # Pre-cache attention layer references for zero-overhead vectorized penalty computation
         self.all_attn_layers = list(self.enc_attn)
@@ -354,13 +372,17 @@ class InvertedCustomTransformer(nn.Module):
         B = x.size(0)
         x_inv = x.transpose(1, 2)  # [batch, num_variates, lookback]
 
-        # Disentangled EEO Variate Projection
+        # Disentangled EEO Variate Projection (+ optional Multi-Scale Endogenous Front-End)
         if self.use_disentangled_proj:
             tokens = torch.empty(B, self.num_variates, self.d_model, device=x.device)
-            tokens[:, self.endo_indices, :] = self.endo_proj(x_inv[:, self.endo_indices, :])
+            x_endo = x_inv[:, self.endo_indices, :]
+            if self.use_multiscale_frontend:
+                x_endo = self.ms_frontend(x_endo)
+            tokens[:, self.endo_indices, :] = self.endo_proj(x_endo)
             tokens[:, self.exo_indices, :]  = self.exo_proj(x_inv[:, self.exo_indices, :])
         else:
-            tokens = self.variate_proj(x_inv)
+            x_var = self.ms_frontend(x_inv) if self.use_multiscale_frontend else x_inv
+            tokens = self.variate_proj(x_var)
 
         tokens = self.drop_in(tokens)
 
@@ -434,17 +456,27 @@ EncoderDecoderTransformer = InvertedCustomTransformer
 
 
 # ==============================================================================
-# 4. Custom Feature: Loss Function & Orthogonal Regularization Helpers (v8)
+# 4. Custom Feature: Loss Function & Orthogonal Regularization Helpers (v9)
 # ==============================================================================
+def compute_peak_aware_composite_loss(pred, target, alpha=0.5, beta=0.05,
+                                      peak_threshold_scaled=None, peak_weight=0.25, under_asym=0.25):
+    """
+    Peak-Aware Composite Balanced Forecast Loss (v9 Upgrade)
+    Balances L2 (MSE) for extreme surge variance control and Smooth L1 for median MAE precision,
+    with mild emphasis on top-20% peak events and under-prediction risk.
+    """
+    base = alpha * (pred - target) ** 2 + (1.0 - alpha) * F.smooth_l1_loss(pred, target, beta=beta, reduction='none')
+    if peak_threshold_scaled is not None and peak_weight > 0.0:
+        is_peak = (target >= peak_threshold_scaled).float()
+        is_under = (pred < target).float()
+        w = 1.0 + peak_weight * is_peak * (1.0 + under_asym * is_under)
+        return (w * base).mean()
+    return base.mean()
+
+
 def compute_composite_forecast_loss(pred, target, alpha=0.5, beta=0.05):
-    """
-    Composite Balanced Forecast Loss (v8 Upgrade)
-    Balances L2 (MSE) for extreme surge variance control and L1 (Smooth L1 / Huber)
-    for fine-grained median error precision.
-    """
-    loss_l2 = F.mse_loss(pred, target)
-    loss_l1 = F.smooth_l1_loss(pred, target, beta=beta)
-    return alpha * loss_l2 + (1.0 - alpha) * loss_l1
+    """Backward-compatible unweighted composite forecast loss helper."""
+    return compute_peak_aware_composite_loss(pred, target, alpha=alpha, beta=beta, peak_threshold_scaled=None, peak_weight=0.0)
 
 
 def get_orthogonal_reg_multiplier(epoch, max_epochs, warmup_ratio=0.25, min_ratio=0.1):
@@ -534,6 +566,14 @@ else:
     EEO_ORTHOGONAL_REG        = 1.2016244471675806e-05
     print("Loaded Parsimonious Parameters for Caltech V3 (Trial 15)")
 
+# v9 Architectural & Loss Controls (env-overridable for clean v9a/v9b/v9c HPC ablations)
+USE_MULTISCALE_FRONTEND = os.environ.get('V9_USE_MULTISCALE', '1') == '1'
+NON_NEGATIVE_HEAD       = os.environ.get('V9_NON_NEGATIVE', '1') == '1'
+SOFTPLUS_BETA           = float(os.environ.get('V9_SOFTPLUS_BETA', '10.0'))
+LOSS_ALPHA              = float(os.environ.get('V9_LOSS_ALPHA', '0.55'))
+PEAK_WEIGHT             = float(os.environ.get('V9_PEAK_WEIGHT', '0.25'))
+UNDER_ASYM              = float(os.environ.get('V9_UNDER_ASYM', '0.25'))
+
 dataset_suffix = "_caltech" if "caltech" in dataset_name_tag.lower() else "_jpl"
 output_json_filename = "00_tfm_custom_pytorch_results.json"
 output_json_dataset_filename = f"00_tfm_custom_pytorch{dataset_suffix}_results.json"
@@ -546,8 +586,9 @@ results_data = {
     "model_name": "00_tfm_custom_pytorch",
     "architecture_paradigm": "inverted_variate_centric_transformer",
     "base_model": "07_tfm_itfm_pytorch",
-    "version": "v8_gated_residual_composite",
+    "version": "v9_multiscale_nonneg_peak",
     "active_custom_features": [
+        "residual_multiscale_temporal_frontend",
         "inverted_variate_tokenization",
         "disentangled_eeo_variate_projections",
         "pre_ln_rmsnorm_backbone",
@@ -555,7 +596,8 @@ results_data = {
         "independent_qkv_subspace_projections",
         "vectorized_batched_orthogonal_regularization",
         "adaptive_gated_residual_readout_head",
-        "composite_balanced_forecast_loss",
+        "differentiable_nonneg_softplus_head",
+        "peak_aware_composite_forecast_loss",
         "dynamic_cosine_annealed_orthogonal_regularization",
         "zero_copy_gpu_resident_tensors"
     ],
@@ -620,7 +662,10 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
         num_layers=NUM_LAYERS,
         dropout_rate=DROPOUT_RATE,
         endo_indices=endo_indices,
-        exo_indices=exo_indices
+        exo_indices=exo_indices,
+        use_multiscale_frontend=USE_MULTISCALE_FRONTEND,
+        non_negative=NON_NEGATIVE_HEAD,
+        softplus_beta=SOFTPLUS_BETA
     ).to(device)
 
     total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -653,8 +698,15 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
             optimizer.zero_grad(set_to_none=True)
             out = model(batch_X)
 
-            # Primary Composite Balanced Forecast Loss + Dynamic Cosine Annealed Orthogonal Regularization
-            forecast_loss = compute_composite_forecast_loss(out, batch_y, alpha=0.5, beta=0.05)
+            # Primary Peak-Aware Composite Forecast Loss + Dynamic Cosine Annealed Orthogonal Regularization
+            forecast_loss = compute_peak_aware_composite_loss(
+                out, batch_y,
+                alpha=LOSS_ALPHA,
+                beta=0.05,
+                peak_threshold_scaled=peak_threshold_scaled,
+                peak_weight=PEAK_WEIGHT,
+                under_asym=UNDER_ASYM
+            )
             ortho_loss = model.compute_vectorized_orthogonal_penalty(
                 strength=ATTN_ORTHOGONAL_REG * reg_mult,
                 inter_head_strength=INTER_HEAD_ORTHOGONAL_REG * reg_mult,
@@ -830,6 +882,13 @@ results_data["config"] = {
     "inter_head_orthogonal_reg": INTER_HEAD_ORTHOGONAL_REG,
     "eeo_orthogonal_reg": EEO_ORTHOGONAL_REG,
     "learning_rate": LEARNING_RATE,
+    "use_multiscale_frontend": USE_MULTISCALE_FRONTEND,
+    "non_negative_head": NON_NEGATIVE_HEAD,
+    "softplus_beta": SOFTPLUS_BETA,
+    "loss_alpha": LOSS_ALPHA,
+    "peak_weight": PEAK_WEIGHT,
+    "under_asym": UNDER_ASYM,
+    "peak_threshold_scaled": peak_threshold_scaled,
     "total_parameters": results_data.get("total_parameters", None)
 }
 results_data["summary"] = summary_dict

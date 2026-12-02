@@ -10,14 +10,15 @@ This repository is the dedicated Multi-Seed Production Benchmark and Publication
 ### สถานะปัจจุบัน (อัปเดตทุกครั้งที่เริ่ม session)
 | มิติ | สถานะ |
 |---|---|
-| **Benchmark results** | acn_caltech ✅ \| acn_jpn ✅ \| no_weather variants ✅ (32/32 models) |
-| **Paper alignment audit** | 25/32 DONE — **ยังขาด: 25, 26, 27, 28, 29, 30, 31** |
-| **audit_state.json** | ครอบคลุมเฉพาะ model 00 — ต้องรัน auditor ครบ 32 |
+| **Benchmark results** | acn_caltech ✅ \| acn_jpn ✅ \| no_weather variants ✅ (32/32 models, Model 00 v8 #1) |
+| **Paper alignment audit** | 32/32 DONE — **26 ALIGNED, 5 DEVIATED (`02, 14, 15, 16, 28` ใน `docs/paper_alignment_report_01_31.md`)** + `00` ALIGNED |
+| **audit_state.json** | `configs/paper_alignment_state.json` ครอบคลุม 9 active root scripts (`9/9 ALIGNED`) |
 
-### งานถัดไปตามลำดับ
-1. ถ้ายังไม่ audit models 25–31 → รัน `python .agents/skills/paper-alignment-auditor/scripts/paper_audit_engine.py`
-2. ถ้า results ครบและ audit ผ่าน → `python tools/aggregate_benchmark.py`
-3. ดู `benchmark_status.md` สำหรับ dashboard live
+### งานถัดไปตามลำดับ (ดูแผนฉบับเต็มใน `roadmap.md`)
+1. รัน Statistical Significance Tests (Wilcoxon + Diebold-Mariano) เทียบ Model 00 v8 กับ Top Baselines และตัดสินใจแก้/relabel 5 โมเดล DEVIATED (`02, 14, 15, 16, 28`, เน้น `28_crossformer`)
+2. รวมผล Model 00 v8 แล้วรัน `python tools/aggregate_benchmark.py --dataset all` + `python generate_figures.py all` (ใน `../bencmark/`)
+3. ร่าง Q1 Manuscript + แปลง LaTeX + จำลอง Reviewer #2 (`socratic-defense` ฝั่ง `Obsidian\Thesis`)
+4. ดู `roadmap.md` สำหรับแผน 5 Phases และ `.wikiskill/wiki/benchmark_status.md` สำหรับ status matrix
 
 ### Hard Constraints (ห้ามลืม — ใช้ทุกครั้งที่รัน HPC)
 | Rule | รายละเอียด |
@@ -101,11 +102,11 @@ This workspace operates as part of a tightly coupled **4-Pillar Scientific Ecosy
 **Path (MLE Foundations)**: `C:\Users\chaya\Documents\Obsidian\Study_Plan\00_MLE_Foundations_Reference.md`  
 
 Whenever agents need theoretical context, literature review details, mathematical proofs, or citation keys, consult the following canonical files:
-- `paper_digest.md`: Deep literature digests for all time-series architectures, empirical claims, and benchmarks.
-- `research_gaps.md` & `progress_summary_and_research_gaps.md`: Identified research gaps and open scientific questions in EV aggregate charging load forecasting.
+- `paper_digest.md`: Deep literature digests for all 122 ingested papers (time-series architectures, empirical claims, and benchmarks).
+- `research_gaps.md` & `progress_summary_and_research_gaps.md`: Identified research gaps across 122 papers (559 extracted gap items) and open scientific questions in EV aggregate charging load forecasting.
 - `proposed_architectures.md` & `transformer_research_ideas.md`: Mathematical formulation of Model 00 (Proposed Custom Transformer with Attention Orthogonal Regularization: $\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{forecast}} + \lambda_{\text{ortho}} \mathcal{L}_{\text{ortho}}$).
 - `dataset_extraction_report.md`: Exploratory data analysis, feature descriptions, station dynamics, and lookback/horizon characteristics on the Caltech ACN dataset.
-- `thesis_references.bib`: Master BibTeX citations with standardized citation keys.
+- `thesis_references.bib`: Master BibTeX citations with 122 verified entries and standardized citation keys.
 - **`00_MLE_Foundations_Reference.md`**: Master 189-topic mathematical & theoretical foundations reference (Linear Algebra, Calculus & Backpropagation, Stochastic Modeling, Optimization & Loss Landscapes, Attention Linear Algebra, Signal Processing & Time Series Decomposition). Essential for guiding architectural upgrades and mathematical rigor for Model 00.
 
 ### 1.2 Cross-Workspace Pipeline & Transitions
