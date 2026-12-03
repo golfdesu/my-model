@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 # coding: utf-8
 """
-End-to-End Unified Pipeline Runner for Model 00 v9:
-  1. Hyperparameter Optimization (hpo/00_hpo_tfm_custom_pytorch.py; Train 60% / Val 20%)
+End-to-End Unified Pipeline Runner for Model 00 v9 & Model 28 Crossformer:
+  1. Hyperparameter Optimization (hpo/<model>_hpo_*.py; Train 60% / Val 20%)
   2. Epsilon-Tolerance Parsimony Parameter Selection (Hastie et al., 2009)
-  3. Multi-Seed Production Benchmark (00_tfm_custom_pytorch.py; 10 deterministic seeds)
+  3. Multi-Seed Production Benchmark (<model>_*.py; 10 deterministic seeds)
 
 All generated artifacts are written strictly to the repository root (.) per the
 HPC Root-Level Artifact Invariant.
@@ -19,6 +19,25 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+MODEL_REGISTRY = {
+    "00": {
+        "hpo_script": "hpo/00_hpo_tfm_custom_pytorch.py",
+        "bench_script": "00_tfm_custom_pytorch.py",
+        "hpo_prefix": "00_hpo_tfm_custom_pytorch_best_params",
+        "selected_prefix": "00_selected_params",
+        "default_model_name": "00_hpo_tfm_custom_pytorch",
+        "default_version": "v9_multiscale_nonneg_peak",
+    },
+    "28": {
+        "hpo_script": "hpo/28_hpo_crossformer_pytorch.py",
+        "bench_script": "28_crossformer_baseline_pytorch.py",
+        "hpo_prefix": "28_hpo_crossformer_pytorch_best_params",
+        "selected_prefix": "28_selected_params",
+        "default_model_name": "28_hpo_crossformer_pytorch",
+        "default_version": "canonical_iclr2023_hed_router",
+    },
+}
+
 
 def _resolve_dataset_tag(dataset_name: str) -> str:
     if "caltech" in dataset_name.lower():
@@ -29,17 +48,26 @@ def _resolve_dataset_tag(dataset_name: str) -> str:
 def _capacity_score(params: dict) -> int:
     num_layers = int(params.get("num_layers", 2))
     d_model = int(params.get("d_model", 128))
+    if "seg_len" in params:
+        seg_factor = max(1, 96 // int(params["seg_len"]))
+        return num_layers * (d_model ** 2) * seg_factor
     d_ff_mult = int(params.get("d_ff_mult", 4))
     return num_layers * (d_model ** 2) * d_ff_mult
 
 
-def select_parsimonious_params(hpo_data: dict, epsilon: float = 0.01, min_dropout: float | None = None) -> dict:
+def select_parsimonious_params(
+    hpo_data: dict,
+    epsilon: float = 0.01,
+    min_dropout: float | None = None,
+    default_model_name: str = "00_hpo_tfm_custom_pytorch",
+    default_version: str = "v9_multiscale_nonneg_peak",
+) -> dict:
     """
     Select parsimonious hyperparameters from an Optuna HPO summary JSON using the
     epsilon-tolerance rule (Hastie et al., 2009):
       - Identify all top trials within (1 + epsilon) * best_val_loss.
       - Prefer lowest architectural capacity score, optionally preferring
-        dropout_rate >= min_dropout, breaking ties by lowest val_loss.
+        dropout_rate/dropout >= min_dropout, breaking ties by lowest val_loss.
     """
     candidates = list(hpo_data.get("top_10_trials") or [])
     if not candidates:
@@ -63,7 +91,8 @@ def select_parsimonious_params(hpo_data: dict, epsilon: float = 0.01, min_dropou
         cap = _capacity_score(p)
         val = float(trial_entry["val_loss"])
         if min_dropout is not None:
-            drop_penalty = 0 if float(p.get("dropout_rate", 0.0)) >= float(min_dropout) else 1
+            dropout_val = float(p.get("dropout_rate", p.get("dropout", 0.0)))
+            drop_penalty = 0 if dropout_val >= float(min_dropout) else 1
             return (cap, drop_penalty, val)
         return (cap, val)
 
@@ -77,7 +106,7 @@ def select_parsimonious_params(hpo_data: dict, epsilon: float = 0.01, min_dropou
             "trial_number": int(t.get("trial_number", -1)),
             "val_loss": float(t["val_loss"]),
             "capacity_score": _capacity_score(t["params"]),
-            "dropout_rate": float(t["params"].get("dropout_rate", 0.0)),
+            "dropout_rate": float(t["params"].get("dropout_rate", t["params"].get("dropout", 0.0))),
         }
         for idx, t in enumerate(in_band)
     ]
@@ -96,8 +125,8 @@ def select_parsimonious_params(hpo_data: dict, epsilon: float = 0.01, min_dropou
         )
 
     return {
-        "model_name": hpo_data.get("model_name", "00_hpo_tfm_custom_pytorch"),
-        "version": hpo_data.get("version", "v9_multiscale_nonneg_peak"),
+        "model_name": hpo_data.get("model_name", default_model_name),
+        "version": hpo_data.get("architecture_version") or hpo_data.get("version") or default_version,
         "dataset": hpo_data.get("dataset"),
         "selected_trial_number": int(selected.get("trial_number", -1)),
         "selected_rank": int(selected.get("rank", -1)),
@@ -123,7 +152,13 @@ def _resolve_input_path(path_str: str) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Unified Model 00 v9 HPO -> Parsimony Selection -> 10-Seed Benchmark Pipeline"
+        description="Unified HPO -> Parsimony Selection -> 10-Seed Benchmark Pipeline"
+    )
+    parser.add_argument(
+        "--model",
+        choices=sorted(MODEL_REGISTRY.keys()),
+        default="00",
+        help="Target model ID to run end-to-end (default: 00).",
     )
     parser.add_argument(
         "--dataset",
@@ -140,7 +175,7 @@ def main() -> int:
         "--min-dropout",
         type=float,
         default=None,
-        help="Optional dropout_rate preference threshold within the epsilon band.",
+        help="Optional dropout_rate/dropout preference threshold within the epsilon band.",
     )
     parser.add_argument(
         "--n-trials",
@@ -156,19 +191,20 @@ def main() -> int:
     parser.add_argument(
         "--hpo-json",
         default=None,
-        help="Path to HPO output JSON (defaults to root 00_hpo_tfm_custom_pytorch_best_params_<tag>.json).",
+        help="Path to HPO output JSON (defaults to root <model>_hpo_*_best_params_<tag>.json).",
     )
     parser.add_argument(
         "--select-only",
         action="store_true",
-        help="Run parsimony selection and write 00_selected_params_<tag>.json without running 10-seed benchmark.",
+        help="Run parsimony selection and write <model>_selected_params_<tag>.json without running 10-seed benchmark.",
     )
     args = parser.parse_args()
 
+    spec = MODEL_REGISTRY[args.model]
     dataset_tag = _resolve_dataset_tag(args.dataset)
-    default_hpo_json = REPO_ROOT / f"00_hpo_tfm_custom_pytorch_best_params_{dataset_tag}.json"
+    default_hpo_json = REPO_ROOT / f"{spec['hpo_prefix']}_{dataset_tag}.json"
     hpo_json_path = _resolve_input_path(args.hpo_json) if args.hpo_json else default_hpo_json
-    selected_json_path = REPO_ROOT / f"00_selected_params_{dataset_tag}.json"
+    selected_json_path = REPO_ROOT / f"{spec['selected_prefix']}_{dataset_tag}.json"
 
     base_env = os.environ.copy()
     base_env["DATASET_TARGET"] = args.dataset
@@ -178,10 +214,10 @@ def main() -> int:
     # Step 1: HPO (Train 60% / Val 20% only — strict zero test leakage)
     if not args.skip_hpo and not args.select_only:
         print("=" * 72)
-        print(f"[Pipeline 1/3] Running Optuna HPO for dataset={args.dataset}")
+        print(f"[Pipeline 1/3] Running Optuna HPO (Model {args.model}) for dataset={args.dataset}")
         print("=" * 72)
         subprocess.run(
-            [sys.executable, "hpo/00_hpo_tfm_custom_pytorch.py"],
+            [sys.executable, spec["hpo_script"]],
             cwd=str(REPO_ROOT),
             env=base_env,
             check=True,
@@ -198,6 +234,8 @@ def main() -> int:
         hpo_data,
         epsilon=args.epsilon,
         min_dropout=args.min_dropout,
+        default_model_name=spec["default_model_name"],
+        default_version=spec["default_version"],
     )
     selection["source_hpo_json"] = str(hpo_json_path)
 
@@ -205,7 +243,7 @@ def main() -> int:
         json.dump(selection, f, indent=4)
 
     print("=" * 72)
-    print(f"[Pipeline 2/3] Parsimony Parameter Selection ({dataset_tag})")
+    print(f"[Pipeline 2/3] Parsimony Parameter Selection (Model {args.model} | {dataset_tag})")
     print(f"  Source HPO JSON : {hpo_json_path}")
     print(f"  Output Selected : {selected_json_path}")
     print(f"  Selected Trial  : Trial {selection['selected_trial_number']} (Rank {selection['selected_rank']})")
@@ -215,11 +253,11 @@ def main() -> int:
 
     # Step 3: 10-Seed Production Benchmark
     if not args.select_only:
-        print(f"[Pipeline 3/3] Launching 10-seed benchmark with PARAMS_JSON={selected_json_path}")
+        print(f"[Pipeline 3/3] Launching 10-seed benchmark ({spec['bench_script']}) with PARAMS_JSON={selected_json_path}")
         bench_env = base_env.copy()
         bench_env["PARAMS_JSON"] = str(selected_json_path)
         subprocess.run(
-            [sys.executable, "00_tfm_custom_pytorch.py"],
+            [sys.executable, spec["bench_script"]],
             cwd=str(REPO_ROOT),
             env=bench_env,
             check=True,
