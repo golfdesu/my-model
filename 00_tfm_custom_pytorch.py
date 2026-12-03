@@ -3,13 +3,12 @@
 
 # # 00_tfm_custom_pytorch.py
 # Model 00 (Proposed): Inverted Variate-Centric Custom Transformer in PyTorch (L=96, H=48)
-# Version: v9 (Multi-Scale Endogenous Front-End + Differentiable Non-Negative Gated Readout + Peak-Aware Composite Loss)
+# Version: v10 (Structural Dual-Stream EEO w/ Gated Exogenous Cross-Attention + Zero-Inflated Regime-Gated Head)
 # Key Architectural Mechanisms:
 # - Residual Multi-Scale Depthwise Temporal Front-End (k=3, 11, 25) on Endogenous Variates
-# - Inverted Variate Tokenization: Each variate time series is projected into a d_model token
-# - Endogenous-Exogenous Subspace Disentanglement: Dual input projection layers (endo_proj & exo_proj)
-# - Adaptive Gated Residual Readout Head + Differentiable Non-Negative Softplus Output (0% negative kW)
-# - Peak-Aware Composite Balanced Forecast Loss: Weighted MSE + Smooth L1 with mild peak/underprediction emphasis
+# - Structural Dual-Stream EEO Encoder: Endogenous Self-Attention + Gated Exogenous Cross-Attention + Endogenous-Only Readout
+# - Zero-Inflated Regime-Gated Non-Negative Readout Head (p_active * load_mag, 0% negative kW without Softplus idle bias)
+# - Calibrated Dual-Level EEO Subspace Orthogonality + Peak-Aware Composite Forecast Loss
 # - Dynamic Cosine-Annealed Orthogonal Regularization:
 #     * Early Representation Learning: Full isometric penalty on Q, K, V, Out + inter-head + EEO decoupling
 #     * Late Convergence Fine-Tuning: Cosine decay relaxing algebraic constraints for optimal task loss minimum
@@ -183,11 +182,12 @@ _REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from architectures.model00_v9 import (
+from architectures.model00_v10 import (
     RMSNorm,
     FastMHA,
     MultiScaleTemporalFrontEnd,
     AdaptiveGatedReadoutHead,
+    ZeroInflatedGatedHead,
     InvertedCustomTransformer,
     EncoderDecoderTransformer,
     make_adam_optimizer,
@@ -299,8 +299,9 @@ if params_json_path:
     params_source = params_json_path
     print(f"Loaded external hyperparameters from PARAMS_JSON: {params_json_path}")
 
-# v9 Architectural & Loss Controls (env-overridable for clean v9 ablations)
+# v10 Architectural & Loss Controls (env-overridable for clean v10 ablations)
 USE_MULTISCALE_FRONTEND = os.environ.get('V9_USE_MULTISCALE', '1') == '1'
+USE_ZERO_INFLATED_HEAD  = os.environ.get('V10_USE_ZERO_INFLATED', '1') == '1'
 NON_NEGATIVE_HEAD       = os.environ.get('V9_NON_NEGATIVE', '1') == '1'
 USE_EEO                 = os.environ.get('V9_USE_EEO', '1') == '1'
 USE_ORTHO               = os.environ.get('V9_USE_ORTHO', '1') == '1'
@@ -327,28 +328,28 @@ output_npz_filename = f"{file_prefix}_predictions.npz"
 output_npz_dataset_filename = f"{file_prefix}{dataset_suffix}_predictions.npz"
 
 print(
-    f"v9 Controls -> tag='{ablation_tag_raw or 'full_v9'}', multiscale={USE_MULTISCALE_FRONTEND}, "
-    f"non_neg={NON_NEGATIVE_HEAD}, peak_w={PEAK_WEIGHT}, under_asym={UNDER_ASYM}, "
-    f"eeo={USE_EEO}, ortho={USE_ORTHO}"
+    f"v10 Controls -> tag='{ablation_tag_raw or 'full_v10'}', multiscale={USE_MULTISCALE_FRONTEND}, "
+    f"zero_inflated={USE_ZERO_INFLATED_HEAD}, non_neg={NON_NEGATIVE_HEAD}, "
+    f"peak_w={PEAK_WEIGHT}, under_asym={UNDER_ASYM}, eeo={USE_EEO}, ortho={USE_ORTHO}"
 )
 
 results_data = {
     "model_name": file_prefix,
-    "ablation_tag": ablation_tag_raw or "full_v9",
+    "ablation_tag": ablation_tag_raw or "full_v10",
     "architecture_paradigm": "inverted_variate_centric_transformer",
     "base_model": "07_tfm_itfm_pytorch",
-    "version": "v9_multiscale_nonneg_peak",
+    "version": "v10_structural_eeo_zi_nonneg",
     "params_source": params_source,
     "active_custom_features": [
         "residual_multiscale_temporal_frontend",
         "inverted_variate_tokenization",
-        "disentangled_eeo_variate_projections",
+        "structural_dual_stream_eeo_cross_attention",
+        "endogenous_only_readout_stream",
         "pre_ln_rmsnorm_backbone",
         "fast_sdpa_fused_attention",
         "independent_qkv_subspace_projections",
-        "vectorized_batched_orthogonal_regularization",
-        "adaptive_gated_residual_readout_head",
-        "differentiable_nonneg_softplus_head",
+        "calibrated_dual_level_eeo_orthogonality",
+        "zero_inflated_regime_gated_nonneg_head",
         "peak_aware_composite_forecast_loss",
         "dynamic_cosine_annealed_orthogonal_regularization",
         "zero_copy_gpu_resident_tensors"
@@ -416,6 +417,7 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
         endo_indices=(endo_indices if USE_EEO else None),
         exo_indices=(exo_indices if USE_EEO else None),
         use_multiscale_frontend=USE_MULTISCALE_FRONTEND,
+        use_zero_inflated=USE_ZERO_INFLATED_HEAD,
         non_negative=NON_NEGATIVE_HEAD,
         softplus_beta=SOFTPLUS_BETA
     ).to(device)
@@ -635,6 +637,7 @@ results_data["config"] = {
     "eeo_orthogonal_reg": EEO_ORTHOGONAL_REG,
     "learning_rate": LEARNING_RATE,
     "use_multiscale_frontend": USE_MULTISCALE_FRONTEND,
+    "use_zero_inflated_head": USE_ZERO_INFLATED_HEAD,
     "non_negative_head": NON_NEGATIVE_HEAD,
     "use_eeo": USE_EEO,
     "use_ortho": USE_ORTHO,

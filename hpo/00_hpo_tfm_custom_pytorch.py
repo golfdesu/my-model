@@ -176,17 +176,18 @@ print(f"Dataset Loaded: {data_path} | Train Sequences: {n_train}, Val Sequences:
 print(f"Variates: {NUM_VARIATES} (Endogenous: {len(endo_indices)}, Exogenous: {len(exo_indices)})")
 
 # ==============================================================================
-# 2. Architectural Components (Shared Single Source of Truth: architectures.model00_v9)
+# 2. Architectural Components (Shared Single Source of Truth: architectures.model00_v10)
 # ==============================================================================
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from architectures.model00_v9 import (
+from architectures.model00_v10 import (
     RMSNorm,
     FastMHA,
     MultiScaleTemporalFrontEnd,
     AdaptiveGatedReadoutHead,
+    ZeroInflatedGatedHead,
     InvertedCustomTransformer,
     make_adam_optimizer,
     compute_peak_aware_composite_loss,
@@ -195,7 +196,7 @@ from architectures.model00_v9 import (
 
 
 # ==============================================================================
-# 3. Full Search Optuna Objective Function (Model 00 v9)
+# 3. Full Search Optuna Objective Function (Model 00 v10)
 # ==============================================================================
 def objective(trial):
     # Architecture Search (Locked for capacity parity across benchmarks)
@@ -214,12 +215,12 @@ def objective(trial):
     # Orthogonal Regularization Weights (Thesis Custom Mechanisms)
     attn_orthogonal_reg       = trial.suggest_float('attn_orthogonal_reg', 1e-6, 1e-2, log=True)
     inter_head_orthogonal_reg = trial.suggest_float('inter_head_orthogonal_reg', 1e-6, 1e-3, log=True)
-    eeo_orthogonal_reg        = trial.suggest_float('eeo_orthogonal_reg', 1e-6, 1e-3, log=True)
+    eeo_orthogonal_reg        = trial.suggest_float('eeo_orthogonal_reg', 1e-5, 1e-2, log=True)
 
-    # v9 Loss & Physics Head Hyperparameters
-    loss_alpha    = trial.suggest_float('loss_alpha', 0.35, 0.70, step=0.05)
-    peak_weight   = trial.suggest_float('peak_weight', 0.0, 0.5, step=0.05)
-    under_asym    = trial.suggest_float('under_asym', 0.0, 0.4, step=0.1)
+    # v10 Loss & Physics Head Hyperparameters
+    loss_alpha    = trial.suggest_float('loss_alpha', 0.20, 0.70, step=0.05)
+    peak_weight   = trial.suggest_categorical('peak_weight', [0.0, 0.15, 0.30])
+    under_asym    = trial.suggest_float('under_asym', 0.0, 0.3, step=0.1)
     softplus_beta = trial.suggest_categorical('softplus_beta', [5.0, 10.0, 15.0, 20.0])
 
     model = InvertedCustomTransformer(
@@ -235,6 +236,7 @@ def objective(trial):
         endo_indices=endo_indices,
         exo_indices=exo_indices,
         use_multiscale_frontend=True,
+        use_zero_inflated=True,
         non_negative=True,
         softplus_beta=softplus_beta
     ).to(device)
@@ -356,7 +358,7 @@ if __name__ == '__main__':
 
     best_data = {
         "model_name": "00_hpo_tfm_custom_pytorch",
-        "version": "v9_multiscale_nonneg_peak",
+        "version": "v10_structural_eeo_zi_nonneg",
         "search_mode": "FULL_100_PERCENT",
         "dataset": dataset_name_tag,
         "architecture_paradigm": "inverted_variate_centric_transformer",

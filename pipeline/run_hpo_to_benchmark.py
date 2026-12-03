@@ -28,7 +28,7 @@ MODEL_REGISTRY = {
         "hpo_prefix": "00_hpo_tfm_custom_pytorch_best_params",
         "selected_prefix": "00_selected_params",
         "default_model_name": "00_hpo_tfm_custom_pytorch",
-        "default_version": "v9_multiscale_nonneg_peak",
+        "default_version": "v10_structural_eeo_zi_nonneg",
     },
     "01": {
         "hpo_script": "hpo/01_hpo_tfm_pytorch.py",
@@ -146,7 +146,7 @@ def select_parsimonious_params(
     epsilon: float = 0.01,
     min_dropout: float | None = None,
     default_model_name: str = "00_hpo_tfm_custom_pytorch",
-    default_version: str = "v9_multiscale_nonneg_peak",
+    default_version: str = "v10_structural_eeo_zi_nonneg",
 ) -> dict:
     """
     Select parsimonious hyperparameters from an Optuna HPO summary JSON using the
