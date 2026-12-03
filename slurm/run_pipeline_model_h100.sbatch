@@ -4,6 +4,7 @@
 # Target Models  : Any active model (00,01,06,07,10,13,17,24,27,28) or 'all'
 # Usage Examples :
 #   sbatch --export=ALL,MODEL_ID=28 slurm/run_pipeline_model_h100.sbatch
+#   sbatch --export=ALL,MODEL_ID=28,SKIP_HPO=auto slurm/run_pipeline_model_h100.sbatch
 #   sbatch --export=ALL,MODEL_ID=07,DATASETS="acn_caltech_ready_v3" slurm/run_pipeline_model_h100.sbatch
 #   sbatch --export=ALL,MODEL_ID=all slurm/run_pipeline_model_h100.sbatch
 # Target Hardware: compute4 node (NVIDIA H100 80GB HBM3, Erawan HPC)
@@ -26,6 +27,7 @@ mkdir -p logs
 MODEL_ID="${MODEL_ID:-28}"
 DATASETS="${DATASETS:-acn_caltech_ready_v3 acn_jpl_ready_v3}"
 EPSILON="${EPSILON:-0.01}"
+SKIP_HPO="${SKIP_HPO:-0}"
 
 echo "=============================================================================="
 echo "SLURM Job ID        : $SLURM_JOB_ID"
@@ -35,7 +37,7 @@ echo "Job Name            : $SLURM_JOB_NAME"
 echo "Start Time          : $(date '+%Y-%m-%d %H:%M:%S')"
 echo "Working Directory   : $(pwd)"
 echo "Target Hardware     : NVIDIA H100 80GB HBM3 (Hopper, compute4)"
-echo "Pipeline Target     : MODEL_ID=${MODEL_ID} | DATASETS=${DATASETS} | EPSILON=${EPSILON}"
+echo "Pipeline Target     : MODEL_ID=${MODEL_ID} | DATASETS=${DATASETS} | EPSILON=${EPSILON} | SKIP_HPO=${SKIP_HPO}"
 echo "Output Directory    : Root directory ($(pwd)) strictly"
 echo "Unified Log File    : logs/${SLURM_JOB_NAME}_${SLURM_JOB_ID}.out"
 echo "=============================================================================="
@@ -99,7 +101,21 @@ for ds in ${DATASETS}; do
     echo ">>> [STARTED]  Pipeline MODEL_ID=${MODEL_ID} on ${ds} at $(date '+%Y-%m-%d %H:%M:%S')"
     echo "=============================================================================="
 
-    python -u pipeline/run_hpo_to_benchmark.py --model "${MODEL_ID}" --dataset "${ds}" --epsilon "${EPSILON}"
+    skip_flag=""
+    if [ "${SKIP_HPO}" = "1" ] || [ "${SKIP_HPO}" = "true" ]; then
+        skip_flag="--skip-hpo"
+    elif [ "${SKIP_HPO}" = "auto" ] && [ "${MODEL_ID}" != "all" ]; then
+        ds_tag="acn_jpl"
+        if [[ "${ds,,}" == *"caltech"* ]]; then
+            ds_tag="acn_caltech_v3"
+        fi
+        if ls ${MODEL_ID}_hpo_*_best_params_${ds_tag}.json 1>/dev/null 2>&1; then
+            echo ">>> [SKIP_HPO]  Found existing root HPO JSON for MODEL_ID=${MODEL_ID} (${ds_tag}) -> passing --skip-hpo"
+            skip_flag="--skip-hpo"
+        fi
+    fi
+
+    python -u pipeline/run_hpo_to_benchmark.py --model "${MODEL_ID}" --dataset "${ds}" --epsilon "${EPSILON}" ${skip_flag}
     exit_code=$?
 
     step_end=$(date +%s)
