@@ -299,24 +299,42 @@ if params_json_path:
     params_source = params_json_path
     print(f"Loaded external hyperparameters from PARAMS_JSON: {params_json_path}")
 
-# v9 Architectural & Loss Controls (env-overridable for clean v9a/v9b/v9c HPC ablations)
+# v9 Architectural & Loss Controls (env-overridable for clean v9 ablations)
 USE_MULTISCALE_FRONTEND = os.environ.get('V9_USE_MULTISCALE', '1') == '1'
 NON_NEGATIVE_HEAD       = os.environ.get('V9_NON_NEGATIVE', '1') == '1'
+USE_EEO                 = os.environ.get('V9_USE_EEO', '1') == '1'
+USE_ORTHO               = os.environ.get('V9_USE_ORTHO', '1') == '1'
 SOFTPLUS_BETA           = float(os.environ.get('V9_SOFTPLUS_BETA', _DEFAULT_SOFTPLUS_BETA))
 LOSS_ALPHA              = float(os.environ.get('V9_LOSS_ALPHA', _DEFAULT_LOSS_ALPHA))
 PEAK_WEIGHT             = float(os.environ.get('V9_PEAK_WEIGHT', _DEFAULT_PEAK_WEIGHT))
 UNDER_ASYM              = float(os.environ.get('V9_UNDER_ASYM', _DEFAULT_UNDER_ASYM))
 
+if not USE_ORTHO:
+    ATTN_ORTHOGONAL_REG = 0.0
+    INTER_HEAD_ORTHOGONAL_REG = 0.0
+    EEO_ORTHOGONAL_REG = 0.0
+
+ablation_tag_raw = os.environ.get('ABLATION_TAG', '').strip()
+ablation_tag = f"_{ablation_tag_raw}" if (ablation_tag_raw and not ablation_tag_raw.startswith('_')) else ablation_tag_raw
+file_prefix = f"00_tfm_custom_pytorch{ablation_tag}"
+
 dataset_suffix = "_caltech" if "caltech" in dataset_name_tag.lower() else "_jpl"
-output_json_filename = "00_tfm_custom_pytorch_results.json"
-output_json_dataset_filename = f"00_tfm_custom_pytorch{dataset_suffix}_results.json"
-output_pt_filename = "00_tfm_custom_pytorch_best.pt"
-output_pt_dataset_filename = f"00_tfm_custom_pytorch{dataset_suffix}_best.pt"
-output_npz_filename = "00_tfm_custom_pytorch_predictions.npz"
-output_npz_dataset_filename = f"00_tfm_custom_pytorch{dataset_suffix}_predictions.npz"
+output_json_filename = f"{file_prefix}_results.json"
+output_json_dataset_filename = f"{file_prefix}{dataset_suffix}_results.json"
+output_pt_filename = f"{file_prefix}_best.pt"
+output_pt_dataset_filename = f"{file_prefix}{dataset_suffix}_best.pt"
+output_npz_filename = f"{file_prefix}_predictions.npz"
+output_npz_dataset_filename = f"{file_prefix}{dataset_suffix}_predictions.npz"
+
+print(
+    f"v9 Controls -> tag='{ablation_tag_raw or 'full_v9'}', multiscale={USE_MULTISCALE_FRONTEND}, "
+    f"non_neg={NON_NEGATIVE_HEAD}, peak_w={PEAK_WEIGHT}, under_asym={UNDER_ASYM}, "
+    f"eeo={USE_EEO}, ortho={USE_ORTHO}"
+)
 
 results_data = {
-    "model_name": "00_tfm_custom_pytorch",
+    "model_name": file_prefix,
+    "ablation_tag": ablation_tag_raw or "full_v9",
     "architecture_paradigm": "inverted_variate_centric_transformer",
     "base_model": "07_tfm_itfm_pytorch",
     "version": "v9_multiscale_nonneg_peak",
@@ -395,8 +413,8 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
         d_ff=D_FF,
         num_layers=NUM_LAYERS,
         dropout_rate=DROPOUT_RATE,
-        endo_indices=endo_indices,
-        exo_indices=exo_indices,
+        endo_indices=(endo_indices if USE_EEO else None),
+        exo_indices=(exo_indices if USE_EEO else None),
         use_multiscale_frontend=USE_MULTISCALE_FRONTEND,
         non_negative=NON_NEGATIVE_HEAD,
         softplus_beta=SOFTPLUS_BETA
@@ -618,6 +636,8 @@ results_data["config"] = {
     "learning_rate": LEARNING_RATE,
     "use_multiscale_frontend": USE_MULTISCALE_FRONTEND,
     "non_negative_head": NON_NEGATIVE_HEAD,
+    "use_eeo": USE_EEO,
+    "use_ortho": USE_ORTHO,
     "softplus_beta": SOFTPLUS_BETA,
     "loss_alpha": LOSS_ALPHA,
     "peak_weight": PEAK_WEIGHT,
