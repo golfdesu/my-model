@@ -185,58 +185,203 @@ train_dataset = TensorDataset(X_train_t, y_train_t)
 val_dataset   = TensorDataset(X_val_t,   y_val_t)
 
 # ---------------------------------------------------------
-# 3. Model Architecture: Crossformer (ICLR 2023)
+# 3. Model Architecture: Canonical Crossformer (ICLR 2023)
 # ---------------------------------------------------------
+class DSWEmbedding(nn.Module):
+    """Dimension-Segment-Wise (DSW) Embedding."""
+    def __init__(self, seg_len, d_model):
+        super().__init__()
+        self.seg_len = seg_len
+        self.linear = nn.Linear(seg_len, d_model)
+
+    def forward(self, x):
+        # x: [B, L, D]
+        B, L, D = x.shape
+        x_d = x.transpose(1, 2)  # [B, D, L]
+        pad_len = (self.seg_len - (L % self.seg_len)) % self.seg_len
+        if pad_len > 0:
+            x_d = torch.cat([x_d, x_d[:, :, -1:].repeat(1, 1, pad_len)], dim=2)
+        x_seg = x_d.unfold(dimension=2, size=self.seg_len, step=self.seg_len)  # [B, D, N_seg, seg_len]
+        return self.linear(x_seg)  # [B, D, N_seg, d_model]
+
+
 class TwoStageAttentionLayer(nn.Module):
     """
-    Two-Stage Attention (TSA) Layer:
-    Stage 1: Cross-Time Self-Attention across time segments.
-    Stage 2: Cross-Dimension Self-Attention across features/variates.
+    Canonical Crossformer Two-Stage Attention (TSA) Layer:
+    Stage 1: Cross-Time Attention + MLP
+    Stage 2: Router-based Cross-Dimension Attention (Sender -> Router -> Receiver) + MLP
     """
-    def __init__(self, d_model, num_heads=4, d_ff=256, dropout=0.1):
+    def __init__(self, seg_num, factor, d_model, n_heads, d_ff=None, dropout=0.1):
         super().__init__()
-        self.time_attn = nn.MultiheadAttention(d_model, num_heads, dropout=dropout, batch_first=True)
-        self.dim_attn  = nn.MultiheadAttention(d_model, num_heads, dropout=dropout, batch_first=True)
+        d_ff = d_ff or 4 * d_model
+        self.seg_num = seg_num
+        self.factor = factor
+        self.d_model = d_model
 
+        self.time_attention = nn.MultiheadAttention(d_model, n_heads, dropout=dropout, batch_first=True)
+        self.dim_sender = nn.MultiheadAttention(d_model, n_heads, dropout=dropout, batch_first=True)
+        self.dim_receiver = nn.MultiheadAttention(d_model, n_heads, dropout=dropout, batch_first=True)
+        self.router = nn.Parameter(torch.randn(1, seg_num, factor, d_model) * 0.02)
+
+        self.dropout = nn.Dropout(dropout)
         self.norm1 = nn.LayerNorm(d_model)
         self.norm2 = nn.LayerNorm(d_model)
         self.norm3 = nn.LayerNorm(d_model)
+        self.norm4 = nn.LayerNorm(d_model)
 
-        self.ffn = nn.Sequential(
+        self.mlp_time = nn.Sequential(
             nn.Linear(d_model, d_ff),
             nn.GELU(),
             nn.Dropout(dropout),
-            nn.Linear(d_ff, d_model),
-            nn.Dropout(dropout)
+            nn.Linear(d_ff, d_model)
+        )
+        self.mlp_dim = nn.Sequential(
+            nn.Linear(d_model, d_ff),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(d_ff, d_model)
         )
 
     def forward(self, x):
         # x: [B, D, N_seg, d_model]
         B, D, N_seg, d_model = x.shape
 
-        # --- Stage 1: Cross-Time Attention ---
-        # Flatten batch and dimension: [B * D, N_seg, d_model]
+        # Stage 1: Cross-Time Attention
         x_time = x.reshape(B * D, N_seg, d_model)
-        t_out, _ = self.time_attn(x_time, x_time, x_time)
-        x_time = self.norm1(x_time + t_out)
-        x = x_time.reshape(B, D, N_seg, d_model)
+        time_enc, _ = self.time_attention(x_time, x_time, x_time)
+        dim_in = self.norm1(x_time + self.dropout(time_enc))
+        dim_in = self.norm2(dim_in + self.dropout(self.mlp_time(dim_in)))
 
-        # --- Stage 2: Cross-Dimension Attention ---
-        # Transpose to [B, N_seg, D, d_model] and flatten: [B * N_seg, D, d_model]
-        x_dim = x.permute(0, 2, 1, 3).reshape(B * N_seg, D, d_model)
-        d_out, _ = self.dim_attn(x_dim, x_dim, x_dim)
-        x_dim = self.norm2(x_dim + d_out)
-        # Restore to [B, D, N_seg, d_model]
-        x = x_dim.reshape(B, N_seg, D, d_model).permute(0, 2, 1, 3)
+        # Stage 2: Router-based Cross-Dimension Attention
+        dim_send = dim_in.reshape(B, D, N_seg, d_model).permute(0, 2, 1, 3).reshape(B * N_seg, D, d_model)
+        batch_router = self.router.expand(B, -1, -1, -1).reshape(B * N_seg, self.factor, d_model)
+        dim_buffer, _ = self.dim_sender(batch_router, dim_send, dim_send)
+        dim_receive, _ = self.dim_receiver(dim_send, dim_buffer, dim_buffer)
+        dim_enc = self.norm3(dim_send + self.dropout(dim_receive))
+        dim_enc = self.norm4(dim_enc + self.dropout(self.mlp_dim(dim_enc)))
 
-        # --- Feed-Forward Network ---
-        x = self.norm3(x + self.ffn(x))
+        return dim_enc.reshape(B, N_seg, D, d_model).permute(0, 2, 1, 3)
+
+
+class SegMerging(nn.Module):
+    """Segment Merging Layer across adjacent temporal segments."""
+    def __init__(self, d_model, win_size=2):
+        super().__init__()
+        self.d_model = d_model
+        self.win_size = win_size
+        self.norm = nn.LayerNorm(win_size * d_model)
+        self.linear_trans = nn.Linear(win_size * d_model, d_model)
+
+    def forward(self, x):
+        # x: [B, D, N_seg, d_model]
+        B, D, N_seg, d_model = x.shape
+        pad_num = (self.win_size - (N_seg % self.win_size)) % self.win_size
+        if pad_num > 0:
+            x = torch.cat([x, x[:, :, -1:, :].repeat(1, 1, pad_num, 1)], dim=2)
+        x_merged = x.reshape(B, D, -1, self.win_size * d_model)
+        x_merged = self.norm(x_merged)
+        return self.linear_trans(x_merged)
+
+
+class ScaleBlock(nn.Module):
+    """Encoder block at a single temporal scale (optional SegMerging + TSA stack)."""
+    def __init__(self, win_size, d_model, n_heads, d_ff, depth, dropout, seg_num, factor):
+        super().__init__()
+        self.merge_layer = SegMerging(d_model, win_size) if win_size > 1 else None
+        out_seg_num = math.ceil(seg_num / win_size) if win_size > 1 else seg_num
+        self.encode_layers = nn.ModuleList([
+            TwoStageAttentionLayer(out_seg_num, factor, d_model, n_heads, d_ff=d_ff, dropout=dropout)
+            for _ in range(depth)
+        ])
+
+    def forward(self, x):
+        if self.merge_layer is not None:
+            x = self.merge_layer(x)
+        for layer in self.encode_layers:
+            x = layer(x)
         return x
+
+
+class CrossformerEncoder(nn.Module):
+    """Hierarchical Crossformer Encoder returning multi-scale representations."""
+    def __init__(self, e_blocks, win_size, d_model, n_heads, d_ff, block_depth, dropout, in_seg_num, factor):
+        super().__init__()
+        self.encode_blocks = nn.ModuleList()
+        curr_seg = in_seg_num
+        self.encode_blocks.append(
+            ScaleBlock(1, d_model, n_heads, d_ff, block_depth, dropout, curr_seg, factor)
+        )
+        for _ in range(1, e_blocks):
+            self.encode_blocks.append(
+                ScaleBlock(win_size, d_model, n_heads, d_ff, block_depth, dropout, curr_seg, factor)
+            )
+            curr_seg = math.ceil(curr_seg / win_size)
+
+    def forward(self, x):
+        enc_outputs = []
+        for block in self.encode_blocks:
+            x = block(x)
+            enc_outputs.append(x)
+        return enc_outputs
+
+
+class DecoderLayer(nn.Module):
+    """Canonical Crossformer Decoder Layer: TSA self-attn + Cross-Attn + MLP + Segment Pred."""
+    def __init__(self, seg_len, d_model, n_heads, d_ff, dropout, out_seg_num, factor):
+        super().__init__()
+        self.seg_len = seg_len
+        self.self_attention = TwoStageAttentionLayer(
+            out_seg_num, factor, d_model, n_heads, d_ff=d_ff, dropout=dropout
+        )
+        self.cross_attention = nn.MultiheadAttention(d_model, n_heads, dropout=dropout, batch_first=True)
+        self.norm1 = nn.LayerNorm(d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+        self.dropout = nn.Dropout(dropout)
+        self.mlp = nn.Sequential(
+            nn.Linear(d_model, d_ff),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(d_ff, d_model)
+        )
+        self.linear_pred = nn.Linear(d_model, seg_len)
+
+    def forward(self, x, cross):
+        # x: [B, D, out_seg_num, d_model], cross: [B, D, enc_seg_num, d_model]
+        x = self.self_attention(x)
+        B, D, out_seg_num, d_model = x.shape
+
+        x_flat = x.reshape(B * D, out_seg_num, d_model)
+        cross_flat = cross.reshape(B * D, cross.shape[2], d_model)
+
+        tmp, _ = self.cross_attention(x_flat, cross_flat, cross_flat)
+        x_flat = self.norm1(x_flat + self.dropout(tmp))
+        x_flat = self.norm2(x_flat + self.dropout(self.mlp(x_flat)))
+
+        dec_output = x_flat.reshape(B, D, out_seg_num, d_model)
+        layer_predict = self.linear_pred(dec_output).reshape(B, D, out_seg_num * self.seg_len)
+        return dec_output, layer_predict
+
+
+class CrossformerDecoder(nn.Module):
+    """Hierarchical Crossformer Decoder summing multi-scale predictions."""
+    def __init__(self, seg_len, d_layers, d_model, n_heads, d_ff, dropout, out_seg_num, factor):
+        super().__init__()
+        self.decode_layers = nn.ModuleList([
+            DecoderLayer(seg_len, d_model, n_heads, d_ff, dropout, out_seg_num, factor)
+            for _ in range(d_layers)
+        ])
+
+    def forward(self, x, enc_outputs):
+        final_predict = None
+        for layer, enc_out in zip(self.decode_layers, enc_outputs):
+            x, layer_predict = layer(x, enc_out)
+            final_predict = layer_predict if final_predict is None else (final_predict + layer_predict)
+        return final_predict
 
 
 class Crossformer(nn.Module):
     """
-    Crossformer Architecture for Multivariate Time Series Forecasting (Zhang & Yan, ICLR 2023)
+    Canonical Crossformer Architecture for Multivariate Time Series Forecasting (Zhang & Yan, ICLR 2023)
     """
     def __init__(
         self,
@@ -248,7 +393,9 @@ class Crossformer(nn.Module):
         d_model=128,
         num_heads=4,
         num_layers=2,
-        dropout=0.1
+        dropout=0.1,
+        factor=10,
+        win_size=2
     ):
         super().__init__()
         self.lookback = lookback
@@ -256,45 +403,51 @@ class Crossformer(nn.Module):
         self.horizon = horizon
         self.target_idx = target_idx
         self.seg_len = seg_len
-        self.num_segs = lookback // seg_len
+        self.factor = factor
+        self.win_size = win_size
+        self.in_seg_num = math.ceil(lookback / seg_len)
+        self.out_seg_num = math.ceil(horizon / seg_len)
 
-        # Dimension-Segment-Wise (DSW) Embedding
-        self.seg_proj = nn.Linear(seg_len, d_model)
+        # Dimension-Segment-Wise (DSW) Embedding + Positional Encoding
+        self.enc_value_embedding = DSWEmbedding(seg_len, d_model)
+        self.enc_pos_embedding = nn.Parameter(torch.randn(1, num_features, self.in_seg_num, d_model) * 0.02)
+        self.pre_norm = nn.LayerNorm(d_model)
 
-        # 2D Positional Embeddings (Temporal segment + Variate dimension)
-        self.pos_time = nn.Parameter(torch.zeros(1, 1, self.num_segs, d_model))
-        self.pos_dim  = nn.Parameter(torch.zeros(1, num_features, 1, d_model))
-        nn.init.trunc_normal_(self.pos_time, std=0.02)
-        nn.init.trunc_normal_(self.pos_dim, std=0.02)
+        self.encoder = CrossformerEncoder(
+            e_blocks=num_layers,
+            win_size=win_size,
+            d_model=d_model,
+            n_heads=num_heads,
+            d_ff=d_model * 2,
+            block_depth=1,
+            dropout=dropout,
+            in_seg_num=self.in_seg_num,
+            factor=factor
+        )
 
-        self.layers = nn.ModuleList([
-            TwoStageAttentionLayer(d_model=d_model, num_heads=num_heads, d_ff=d_model * 2, dropout=dropout)
-            for _ in range(num_layers)
-        ])
-
-        # Forecast Projection: map segment representations to horizon
-        self.head = nn.Linear(self.num_segs * d_model, horizon)
+        self.dec_pos_embedding = nn.Parameter(torch.randn(1, num_features, self.out_seg_num, d_model) * 0.02)
+        self.decoder = CrossformerDecoder(
+            seg_len=seg_len,
+            d_layers=num_layers,
+            d_model=d_model,
+            n_heads=num_heads,
+            d_ff=d_model * 2,
+            dropout=dropout,
+            out_seg_num=self.out_seg_num,
+            factor=factor
+        )
 
     def forward(self, x):
         # x: [B, L, num_features]
-        B, L, D = x.shape
+        B = x.shape[0]
+        x_seq = self.enc_value_embedding(x) + self.enc_pos_embedding
+        x_seq = self.pre_norm(x_seq)
 
-        # Slicing into segments: [B, D, N_seg, seg_len]
-        x_d = x.transpose(1, 2)  # [B, D, L]
-        x_seg = x_d.unfold(dimension=2, size=self.seg_len, step=self.seg_len) # [B, D, N_seg, seg_len]
+        enc_outputs = self.encoder(x_seq)
 
-        # DSW Embedding + 2D Positional Encoding
-        h = self.seg_proj(x_seg) + self.pos_time + self.pos_dim  # [B, D, N_seg, d_model]
-
-        for layer in self.layers:
-            h = layer(h)
-
-        # Read out target channel forecast
-        h_target = h[:, self.target_idx, :, :]  # [B, N_seg, d_model]
-        h_flat = h_target.reshape(B, -1)        # [B, N_seg * d_model]
-
-        forecast = self.head(h_flat)            # [B, horizon]
-        return forecast
+        dec_in = self.dec_pos_embedding.expand(B, -1, -1, -1)
+        predict_y = self.decoder(dec_in, enc_outputs)
+        return predict_y[:, self.target_idx, :self.horizon]
 
 CrossformerModel = Crossformer
 

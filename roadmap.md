@@ -58,12 +58,12 @@ flowchart TD
   - Outputs saved to `docs/statistical_significance_v9.md` and `docs/statistical_significance_v9.tex` (`*` $p < 0.05$, `**` $p < 0.01$, `***` $p < 0.001$).
 - [ ] **1.2 Resolve or Explicitly Relabel the 5 Deviated Baselines (`docs/paper_alignment_report_01_31.md`)**
   - All 32 models (`00` + `01–31`) have already been audited (`00` + root scripts: 9/9 ALIGNED in `configs/paper_alignment_state.json`; `01–31`: 26 ALIGNED, 5 DEVIATED in `docs/paper_alignment_report_01_31.md`).
-  - Decide **fix & re-run** vs **explicitly relabel as simplified/adapted variants** in manuscript tables for:
-    1. **`28_crossformer_baseline_pytorch.py` (HIGH PRIORITY — Top-3/4 comparator):** DSW segments + two-axis attention present, missing router attention & hierarchical path.
-    2. `02_tfm_dec_pytorch.py`: causal mask present, uses direct MLP readout rather than autoregressive decoding.
-    3. `14_powermamba_baseline_pytorch.py`: simplified decomposition + single SSM path (missing dual-path iMamba fusion).
-    4. `15_timemachine_baseline_pytorch.py`: time/channel SSM branches present, lacks multi-scale quadruple-Mamba pyramid.
-    5. `16_s4d_baseline_pytorch.py`: S4D kernel present, uses temporal average pooling + MLP readout.
+  - **Decision (2026-12-03 — Option A):** Fix code to match canonical papers and re-run 10-seed benchmarks (priority: `28_crossformer` first, then `02, 14, 15, 16`).
+    1. **`28_crossformer_baseline_pytorch.py` (ACTIVE — Code Fixed ALIGNED 2026-12-03):** Upgraded to canonical `DSWEmbedding` + Router-based `TwoStageAttentionLayer` (`factor=10`) + `SegMerging` (`win_size=2`) + Hierarchical Encoder-Decoder (`hpo/28_hpo_crossformer_pytorch.py` synced). **Ready for H100 10-seed re-run** via `slurm/run_benchmark_28_crossformer_h100.sbatch`.
+    2. `02_tfm_dec_pytorch.py` *(in `archive/inactive_baselines/`)*: causal mask present, uses direct MLP readout rather than autoregressive decoding.
+    3. `14_powermamba_baseline_pytorch.py` *(in `archive/inactive_baselines/`)*: simplified decomposition + single SSM path (missing dual-path iMamba fusion).
+    4. `15_timemachine_baseline_pytorch.py` *(pruned in commit `e55b553f`)*: time/channel SSM branches present, lacks multi-scale quadruple-Mamba pyramid.
+    5. `16_s4d_baseline_pytorch.py` *(in `archive/inactive_baselines/`)*: S4D kernel present, uses temporal average pooling + MLP readout.
   - Also run secondary check on the 5 `ALIGNED*` manual-audit baselines (`25_tide`, `27_moderntcn`, `29_segrnn`, `30_nstransformer`, `31_scinet`) and sync `configs/paper_alignment_state.json`.
 
 ---
@@ -169,7 +169,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | **122-Paper Corpus & BibTeX** | 0 broken links, 122 verified `.bib` entries (`Thesis`) | ✅ Done |
 | 2 | **32-Model × 10-Seed Benchmark** | Caltech & JPL (w/ & w/o weather) complete | ✅ Done |
-| 3 | **Baseline Alignment Resolution** | 32/32 audited; resolve or relabel 5 DEVIATED baselines (`02, 14, 15, 16, 28`) | ⏳ Pending |
+| 3 | **Baseline Alignment Resolution** | 32/32 audited; `28_crossformer` code FIXED (ALIGNED) & ready for H100 re-run (`02, 14, 16` archived, `15` pruned) | 🟡 Ready for HPC Re-run |
 | 4 | **Statistical Significance** | Wilcoxon + Diebold-Mariano $p$-values vs top baselines (`docs/statistical_significance_v9.*`) | ✅ Done |
 | 5 | **Table & Figure Parity** | `docs/benchmark_summary.*` & 4K plots match v9 (`4.7593` Caltech / `9.0597` JPL) | 🟡 In Progress (`alr_fix` figures done) |
 | 6 | **Complete Ablation Story** | `2×2` (EEO/Ortho) + `v7 → v8 → v9` progression table | ⏳ Pending |
