@@ -150,9 +150,9 @@ print("Pre-building sequence tensors on 100% Data...")
 X_train_t, y_train_t = create_windowed_tensors(X_train_scaled, y_train_scaled, LOOKBACK, HORIZON)
 X_val_t, y_val_t     = create_windowed_tensors(X_val_scaled, y_val_scaled, LOOKBACK, HORIZON)
 
-train_dataset = TensorDataset(X_train_t, y_train_t)
-val_dataset   = TensorDataset(X_val_t, y_val_t)
-print(f"Dataset Loaded! 100% Train Sequences: {len(train_dataset)}, Val: {len(val_dataset)}, Features: {len(cols)}")
+X_train_dev, y_train_dev = X_train_t.to(device), y_train_t.to(device)
+X_val_dev, y_val_dev     = X_val_t.to(device), y_val_t.to(device)
+print(f"Dataset Loaded! 100% Train Sequences: {X_train_t.shape[0]}, Val: {X_val_t.shape[0]}, Features: {len(cols)}")
 
 # ---------------------------------------------------------
 # 2. iTransformer Architecture
@@ -199,39 +199,42 @@ def objective(trial):
     weight_decay = trial.suggest_float('weight_decay', 1e-6, 1e-2, log=True)
     batch_size   = trial.suggest_categorical('batch_size', [32])
 
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, drop_last=True, pin_memory=(device.type == 'cuda'))
-    val_loader   = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, drop_last=False, pin_memory=(device.type == 'cuda'))
-
     model = iTransformerModel(
         lookback=LOOKBACK, num_features=len(cols), horizon=HORIZON,
         d_model=d_model, num_heads=num_heads, d_ff=d_ff,
         num_layers=num_layers, dropout_rate=dropout_rate
     ).to(device)
 
-    optimizer = optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
+    optimizer = optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay, fused=(device.type == 'cuda'))
     criterion = nn.MSELoss()
 
     epochs = 30
     patience = 10
     patience_counter = 0
     best_val_loss    = float('inf')
+    n_train = X_train_dev.size(0)
+    n_train_eff = (n_train // batch_size) * batch_size
+    n_val = X_val_dev.size(0)
+    eval_bs = max(batch_size, 256)
 
     for epoch in range(1, epochs + 1):
         model.train()
-        for bX, by in train_loader:
-            bX, by = bX.to(device, non_blocking=True), by.to(device, non_blocking=True)
+        perm = torch.randperm(n_train, device=device)[:n_train_eff]
+        for start in range(0, n_train_eff, batch_size):
+            idx = perm[start:start + batch_size]
+            bX, by = X_train_dev[idx], y_train_dev[idx]
             optimizer.zero_grad(set_to_none=True)
             loss = criterion(model(bX), by)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
         model.eval()
-        val_loss = 0.0
+        val_loss_sum = torch.zeros((), device=device)
         with torch.inference_mode():
-            for bX, by in val_loader:
-                bX, by = bX.to(device, non_blocking=True), by.to(device, non_blocking=True)
-                val_loss += criterion(model(bX), by).item() * bX.size(0)
-        val_loss /= len(val_loader.dataset)
+            for start in range(0, n_val, eval_bs):
+                bX, by = X_val_dev[start:start + eval_bs], y_val_dev[start:start + eval_bs]
+                val_loss_sum += criterion(model(bX), by) * bX.size(0)
+        val_loss = float((val_loss_sum / n_val).item())
 
         if val_loss < best_val_loss:
             best_val_loss    = val_loss

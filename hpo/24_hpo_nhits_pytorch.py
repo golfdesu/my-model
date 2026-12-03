@@ -184,6 +184,9 @@ HORIZON  = 48
 X_train_t, y_train_t = create_windowed_tensors(X_train_scaled, y_train_scaled, LOOKBACK, HORIZON)
 X_val_t,   y_val_t   = create_windowed_tensors(X_val_scaled,   y_val_scaled,   LOOKBACK, HORIZON)
 
+X_train_dev, y_train_dev = X_train_t.to(device), y_train_t.to(device)
+X_val_dev,   y_val_dev   = X_val_t.to(device),   y_val_t.to(device)
+
 # ---------------------------------------------------------
 # 3. Model Architecture: N-HiTS
 # ---------------------------------------------------------
@@ -342,18 +345,6 @@ def objective(trial):
     weight_decay  = trial.suggest_float("weight_decay", 1e-6, 1e-3, log=True)
     batch_size    = trial.suggest_categorical("batch_size", [32])
 
-    train_loader = DataLoader(
-        TensorDataset(X_train_t, y_train_t),
-        batch_size=batch_size,
-        shuffle=True,
-        drop_last=False
-    )
-    val_loader = DataLoader(
-        TensorDataset(X_val_t, y_val_t),
-        batch_size=batch_size,
-        shuffle=False
-    )
-
     model = NHiTS(
         lookback=LOOKBACK,
         num_features=num_total_features,
@@ -365,18 +356,23 @@ def objective(trial):
     ).to(device)
 
     criterion = nn.MSELoss()
-    optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
+    optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay, fused=(device.type == 'cuda'))
 
     epochs = 40
     patience = 8
     patience_counter = 0
     best_val_loss = float('inf')
+    n_train = X_train_dev.size(0)
+    n_val = X_val_dev.size(0)
+    eval_bs = max(batch_size, 256)
 
     for epoch in range(epochs):
         model.train()
-        for X_batch, y_batch in train_loader:
-            X_batch, y_batch = X_batch.to(device), y_batch.to(device)
-            optimizer.zero_grad()
+        perm = torch.randperm(n_train, device=device)
+        for start in range(0, n_train, batch_size):
+            idx = perm[start:start + batch_size]
+            X_batch, y_batch = X_train_dev[idx], y_train_dev[idx]
+            optimizer.zero_grad(set_to_none=True)
             preds = model(X_batch)
             loss = criterion(preds, y_batch)
             loss.backward()
@@ -384,13 +380,12 @@ def objective(trial):
             optimizer.step()
 
         model.eval()
-        val_loss = 0.0
-        with torch.no_grad():
-            for X_batch, y_batch in val_loader:
-                X_batch, y_batch = X_batch.to(device), y_batch.to(device)
-                preds = model(X_batch)
-                val_loss += criterion(preds, y_batch).item() * len(y_batch)
-        val_loss /= len(val_loader.dataset)
+        val_loss_sum = torch.zeros((), device=device)
+        with torch.inference_mode():
+            for start in range(0, n_val, eval_bs):
+                X_batch, y_batch = X_val_dev[start:start + eval_bs], y_val_dev[start:start + eval_bs]
+                val_loss_sum += criterion(model(X_batch), y_batch) * len(y_batch)
+        val_loss = float((val_loss_sum / n_val).item())
 
         if val_loss < best_val_loss:
             best_val_loss = val_loss

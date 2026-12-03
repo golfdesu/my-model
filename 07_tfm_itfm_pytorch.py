@@ -286,9 +286,14 @@ X_train_t, y_train_t, _, _ = create_windowed_tensors(X_train_scaled, y_train_sca
 X_val_t,   y_val_t,   _, _ = create_windowed_tensors(X_val_scaled,   y_val_scaled,   LOOKBACK, HORIZON)
 X_test_t,  y_test_t,  X_test_seq, y_test_seq = create_windowed_tensors(X_test_scaled, y_test_scaled, LOOKBACK, HORIZON)
 
-train_dataset = TensorDataset(X_train_t, y_train_t)
-val_dataset   = TensorDataset(X_val_t,   y_val_t)
-test_dataset  = TensorDataset(X_test_t,  y_test_t)
+X_train_dev, y_train_dev = X_train_t.to(device), y_train_t.to(device)
+X_val_dev,   y_val_dev   = X_val_t.to(device),   y_val_t.to(device)
+X_test_dev,  y_test_dev  = X_test_t.to(device),  y_test_t.to(device)
+n_train = X_train_dev.size(0)
+n_train_eff = (n_train // BATCH_SIZE) * BATCH_SIZE
+n_val = X_val_dev.size(0)
+n_test = X_test_dev.size(0)
+eval_bs = max(BATCH_SIZE, 256)
 
 print(f"Train: {X_train_t.shape}, Val: {X_val_t.shape}, Test: {X_test_t.shape}")
 print(f"Starting {len(SEEDS)}-Seed Loop for iTransformer...")
@@ -312,10 +317,6 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
     torch.cuda.manual_seed_all(SEED)
     np.random.seed(SEED)
 
-    train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True,  drop_last=True, pin_memory=(device.type == 'cuda'))
-    val_loader   = DataLoader(val_dataset,   batch_size=BATCH_SIZE, shuffle=False, drop_last=False, pin_memory=(device.type == 'cuda'))
-    test_loader  = DataLoader(test_dataset,  batch_size=BATCH_SIZE, shuffle=False, drop_last=False, pin_memory=(device.type == 'cuda'))
-
     model = iTransformerModel(
         lookback=LOOKBACK, num_features=X_train_scaled.shape[1], horizon=HORIZON,
         d_model=D_MODEL, num_heads=NUM_HEADS, d_ff=D_FF, num_layers=NUM_LAYERS, dropout_rate=DROPOUT_RATE
@@ -326,7 +327,7 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
         print(f"Model Parameters: {total_params:,}")
 
     criterion = nn.MSELoss()
-    optimizer = optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+    optimizer = optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY, fused=(device.type == 'cuda'))
     scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=5, min_lr=1e-5)
 
     epochs          = 200
@@ -342,24 +343,26 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
     epoch_pbar = tqdm(range(1, epochs + 1), desc=f"Seed {SEED} Training", leave=True)
     for epoch in epoch_pbar:
         model.train()
-        train_loss = 0.0
-        for bX, by in train_loader:
-            bX, by = bX.to(device), by.to(device)
+        train_loss_sum = torch.zeros((), device=device)
+        perm = torch.randperm(n_train, device=device)[:n_train_eff]
+        for start in range(0, n_train_eff, BATCH_SIZE):
+            idx = perm[start:start + BATCH_SIZE]
+            bX, by = X_train_dev[idx], y_train_dev[idx]
             optimizer.zero_grad(set_to_none=True)
             loss = criterion(model(bX), by)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
-            train_loss += loss.item() * bX.size(0)
-        train_loss /= len(train_dataset)
+            train_loss_sum += loss.detach() * bX.size(0)
+        train_loss = float((train_loss_sum / n_train_eff).item())
 
         model.eval()
-        val_loss = 0.0
+        val_loss_sum = torch.zeros((), device=device)
         with torch.inference_mode():
-            for bX, by in val_loader:
-                bX, by = bX.to(device), by.to(device)
-                val_loss += criterion(model(bX), by).item() * bX.size(0)
-        val_loss /= len(val_dataset)
+            for start in range(0, n_val, eval_bs):
+                bX, by = X_val_dev[start:start + eval_bs], y_val_dev[start:start + eval_bs]
+                val_loss_sum += criterion(model(bX), by) * bX.size(0)
+        val_loss = float((val_loss_sum / n_val).item())
         scheduler.step(val_loss)
 
         train_loss_history.append(float(train_loss))
@@ -388,14 +391,13 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
 
     # Test evaluation
     model.eval()
-    all_preds, all_targets = [], []
+    all_preds = []
     with torch.inference_mode():
-        for bX, by in test_loader:
-            all_preds.append(model(bX.to(device)).cpu().numpy())
-            all_targets.append(by.numpy())
+        for start in range(0, n_test, eval_bs):
+            all_preds.append(model(X_test_dev[start:start + eval_bs]))
 
-    y_pred_scaled = np.concatenate(all_preds,   axis=0)
-    y_true_scaled = np.concatenate(all_targets, axis=0)
+    y_pred_scaled = torch.cat(all_preds, dim=0).cpu().numpy()
+    y_true_scaled = y_test_dev.cpu().numpy()
 
     y_pred_kw = scaler_y.inverse_transform(y_pred_scaled.reshape(-1, 1)).reshape(-1, HORIZON)
     y_true_kw = scaler_y.inverse_transform(y_true_scaled.reshape(-1, 1)).reshape(-1, HORIZON)

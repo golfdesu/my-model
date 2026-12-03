@@ -181,8 +181,8 @@ HORIZON  = 48
 X_train_t, y_train_t = create_windowed_tensors(X_train_scaled, y_train_scaled, LOOKBACK, HORIZON)
 X_val_t,   y_val_t   = create_windowed_tensors(X_val_scaled,   y_val_scaled,   LOOKBACK, HORIZON)
 
-train_dataset = TensorDataset(X_train_t, y_train_t)
-val_dataset   = TensorDataset(X_val_t,   y_val_t)
+X_train_dev, y_train_dev = X_train_t.to(device), y_train_t.to(device)
+X_val_dev,   y_val_dev   = X_val_t.to(device),   y_val_t.to(device)
 
 # ---------------------------------------------------------
 # 3. Model Architecture: ModernTCN (Dong et al., ICLR 2024 Spotlight)
@@ -388,9 +388,6 @@ def objective(trial):
     weight_decay = trial.suggest_float("weight_decay", 1e-6, 1e-3, log=True)
     batch_size = trial.suggest_categorical("batch_size", [32])
 
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, drop_last=False)
-    val_loader   = DataLoader(val_dataset,   batch_size=batch_size, shuffle=False)
-
     model = ModernTCN(
         lookback=LOOKBACK,
         num_features=num_total_features,
@@ -406,17 +403,22 @@ def objective(trial):
     ).to(device)
 
     criterion = nn.MSELoss()
-    optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
+    optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay, fused=(device.type == 'cuda'))
 
     epochs = 30
     patience = 10
     best_val_loss = float('inf')
     patience_counter = 0
+    n_train = X_train_dev.size(0)
+    n_val = X_val_dev.size(0)
+    eval_bs = max(batch_size, 256)
 
     for epoch in range(1, epochs + 1):
         model.train()
-        for bX, by in train_loader:
-            bX, by = bX.to(device), by.to(device)
+        perm = torch.randperm(n_train, device=device)
+        for start in range(0, n_train, batch_size):
+            idx = perm[start:start + batch_size]
+            bX, by = X_train_dev[idx], y_train_dev[idx]
             optimizer.zero_grad(set_to_none=True)
             preds = model(bX)
             loss = criterion(preds, by)
@@ -425,12 +427,12 @@ def objective(trial):
             optimizer.step()
 
         model.eval()
-        val_loss = 0.0
+        val_loss_sum = torch.zeros((), device=device)
         with torch.inference_mode():
-            for bX, by in val_loader:
-                bX, by = bX.to(device), by.to(device)
-                val_loss += criterion(model(bX), by).item() * bX.size(0)
-        val_loss /= len(val_dataset)
+            for start in range(0, n_val, eval_bs):
+                bX, by = X_val_dev[start:start + eval_bs], y_val_dev[start:start + eval_bs]
+                val_loss_sum += criterion(model(bX), by) * bX.size(0)
+        val_loss = float((val_loss_sum / n_val).item())
 
         if val_loss < best_val_loss:
             best_val_loss = val_loss

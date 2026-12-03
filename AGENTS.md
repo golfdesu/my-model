@@ -28,6 +28,7 @@ This repository is the dedicated Multi-Seed Production Benchmark and Publication
 | ✅ XGBoost | `tree_method='hist'`, `device='cuda'` — ใช้ได้ |
 | ✅ SLURM partition | `--partition=gpu-h100` เท่านั้นสำหรับ compute4 |
 | ✅ TF32 flags | ต้องเปิด `allow_tf32=True` + `cudnn.benchmark=True` |
+| ❌ BF16 / AMP autocast | ห้ามใช้ BF16/autocast กับโมเดลชุดนี้ (ขนาด `batch_size=32, d_model=128` ค่า casting overhead ช้ากว่า FP32+TF32 และไม่ช่วยความแม่นยำ); ใช้ FP32 + TF32 + GPU-resident batching + `fused=True` แทน |
 | ❌ Auto-Archiving / Subfolders | ห้ามสร้าง subfolder (`best_params/`, `outputs/`) ตอนรัน HPO/Train เด็ดขาด ต้องเซฟลง root (`.`) เท่านั้น ค่อยจัดเก็บตอน git pull กลับมาประเมินผล local |
 
 ### CLI ที่ใช้บ่อย

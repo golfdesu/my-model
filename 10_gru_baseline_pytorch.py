@@ -277,9 +277,14 @@ def run_benchmark():
     X_val_t, y_val_t, _, _     = create_windowed_tensors(X_val_scaled, y_val_scaled, LOOKBACK, HORIZON)
     X_test_t, y_test_t, X_test_seq, y_test_seq = create_windowed_tensors(X_test_scaled, y_test_scaled, LOOKBACK, HORIZON)
 
-    train_dataset = TensorDataset(X_train_t, y_train_t)
-    val_dataset   = TensorDataset(X_val_t, y_val_t)
-    test_dataset  = TensorDataset(X_test_t, y_test_t)
+    X_train_dev, y_train_dev = X_train_t.to(device), y_train_t.to(device)
+    X_val_dev, y_val_dev     = X_val_t.to(device), y_val_t.to(device)
+    X_test_dev, y_test_dev   = X_test_t.to(device), y_test_t.to(device)
+    n_train = X_train_dev.size(0)
+    n_train_eff = (n_train // BATCH_SIZE) * BATCH_SIZE
+    n_val = X_val_dev.size(0)
+    n_test = X_test_dev.size(0)
+    eval_bs = max(BATCH_SIZE, 256)
 
     print(f"Starting Automated {len(SEEDS)}-Seed Loop for 10_gru_baseline_pytorch in PyTorch...")
 
@@ -301,18 +306,13 @@ def run_benchmark():
         torch.cuda.manual_seed_all(SEED)
         np.random.seed(SEED)
 
-        # Pre-built Dataset DataLoaders
-        train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True, drop_last=True, pin_memory=(device.type == 'cuda'))
-        val_loader   = DataLoader(val_dataset, batch_size=BATCH_SIZE, shuffle=False, drop_last=False, pin_memory=(device.type == 'cuda'))
-        test_loader  = DataLoader(test_dataset, batch_size=BATCH_SIZE, shuffle=False, drop_last=False, pin_memory=(device.type == 'cuda'))
-
         # Build Model
         model = GRUBaseline(lookback=LOOKBACK, num_features=X_train_scaled.shape[1], horizon=HORIZON, d_model=D_MODEL, num_layers=NUM_LAYERS, dropout_rate=DROPOUT_RATE).to(device)
         total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
         results_data["total_parameters"] = total_params
 
         criterion = nn.MSELoss()
-        optimizer = optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+        optimizer = optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY, fused=(device.type == 'cuda'))
         scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=5, min_lr=1e-5)
 
         # Training Loop with Early Stopping & Single Outer tqdm Progress Bar
@@ -328,29 +328,31 @@ def run_benchmark():
         epoch_pbar = tqdm(range(1, epochs + 1), desc=f"Seed {SEED} Training", leave=True)
         for epoch in epoch_pbar:
             model.train()
-            train_loss = 0.0
-            for batch_X, batch_y in train_loader:
-                batch_X, batch_y = batch_X.to(device, non_blocking=True), batch_y.to(device, non_blocking=True)
+            train_loss_sum = torch.zeros((), device=device)
+            perm = torch.randperm(n_train, device=device)[:n_train_eff]
+            for start in range(0, n_train_eff, BATCH_SIZE):
+                idx = perm[start:start + BATCH_SIZE]
+                batch_X, batch_y = X_train_dev[idx], y_train_dev[idx]
                 optimizer.zero_grad(set_to_none=True)
                 out = model(batch_X)
                 loss = criterion(out, batch_y)
                 loss.backward()
                 optimizer.step()
-                train_loss += loss.item() * batch_X.size(0)
+                train_loss_sum += loss.detach() * batch_X.size(0)
 
-            train_loss /= len(train_loader.dataset)
+            train_loss = float((train_loss_sum / n_train_eff).item())
 
             # Validation
             model.eval()
-            val_loss = 0.0
+            val_loss_sum = torch.zeros((), device=device)
             with torch.inference_mode():
-                for batch_X, batch_y in val_loader:
-                    batch_X, batch_y = batch_X.to(device, non_blocking=True), batch_y.to(device, non_blocking=True)
+                for start in range(0, n_val, eval_bs):
+                    batch_X, batch_y = X_val_dev[start:start + eval_bs], y_val_dev[start:start + eval_bs]
                     out = model(batch_X)
                     loss = criterion(out, batch_y)
-                    val_loss += loss.item() * batch_X.size(0)
+                    val_loss_sum += loss * batch_X.size(0)
 
-            val_loss /= len(val_loader.dataset)
+            val_loss = float((val_loss_sum / n_val).item())
             scheduler.step(val_loss)
 
             train_loss_history.append(float(train_loss))
@@ -375,12 +377,11 @@ def run_benchmark():
         model.eval()
         y_pred_list = []
         with torch.inference_mode():
-            for batch_X, _ in test_loader:
-                batch_X = batch_X.to(device, non_blocking=True)
-                out = model(batch_X)
-                y_pred_list.append(out.cpu().numpy())
+            for start in range(0, n_test, eval_bs):
+                out = model(X_test_dev[start:start + eval_bs])
+                y_pred_list.append(out)
 
-        y_pred_scaled = np.vstack(y_pred_list)
+        y_pred_scaled = torch.cat(y_pred_list, dim=0).cpu().numpy()
 
         # Inverse transform predictions and actual values back to kW scale
         y_test_seq_unscaled = scaler_y.inverse_transform(y_test_seq.reshape(-1, 1)).reshape(y_test_seq.shape)
