@@ -658,7 +658,7 @@ if __name__ == '__main__':
 
         with open(output_json_filename, 'w', encoding='utf-8') as f:
             json.dump(results_data, f, indent=2)
-        with open(root_json_filename, 'w', encoding='utf-8') as f:
+        with open(output_json_dataset_filename, 'w', encoding='utf-8') as f:
             json.dump(results_data, f, indent=2)
 
     test_trues = res["test_trues"]
