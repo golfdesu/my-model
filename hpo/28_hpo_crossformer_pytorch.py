@@ -181,8 +181,8 @@ HORIZON  = 48
 X_train_t, y_train_t = create_windowed_tensors(X_train_scaled, y_train_scaled, LOOKBACK, HORIZON)
 X_val_t,   y_val_t   = create_windowed_tensors(X_val_scaled,   y_val_scaled,   LOOKBACK, HORIZON)
 
-train_dataset = TensorDataset(X_train_t, y_train_t)
-val_dataset   = TensorDataset(X_val_t,   y_val_t)
+X_train_dev, y_train_dev = X_train_t.to(device), y_train_t.to(device)
+X_val_dev,   y_val_dev   = X_val_t.to(device),   y_val_t.to(device)
 
 # ---------------------------------------------------------
 # 3. Model Architecture: Canonical Crossformer (ICLR 2023)
@@ -248,15 +248,15 @@ class TwoStageAttentionLayer(nn.Module):
 
         # Stage 1: Cross-Time Attention
         x_time = x.reshape(B * D, N_seg, d_model)
-        time_enc, _ = self.time_attention(x_time, x_time, x_time)
+        time_enc, _ = self.time_attention(x_time, x_time, x_time, need_weights=False)
         dim_in = self.norm1(x_time + self.dropout(time_enc))
         dim_in = self.norm2(dim_in + self.dropout(self.mlp_time(dim_in)))
 
         # Stage 2: Router-based Cross-Dimension Attention
         dim_send = dim_in.reshape(B, D, N_seg, d_model).permute(0, 2, 1, 3).reshape(B * N_seg, D, d_model)
         batch_router = self.router.expand(B, -1, -1, -1).reshape(B * N_seg, self.factor, d_model)
-        dim_buffer, _ = self.dim_sender(batch_router, dim_send, dim_send)
-        dim_receive, _ = self.dim_receiver(dim_send, dim_buffer, dim_buffer)
+        dim_buffer, _ = self.dim_sender(batch_router, dim_send, dim_send, need_weights=False)
+        dim_receive, _ = self.dim_receiver(dim_send, dim_buffer, dim_buffer, need_weights=False)
         dim_enc = self.norm3(dim_send + self.dropout(dim_receive))
         dim_enc = self.norm4(dim_enc + self.dropout(self.mlp_dim(dim_enc)))
 
@@ -353,7 +353,7 @@ class DecoderLayer(nn.Module):
         x_flat = x.reshape(B * D, out_seg_num, d_model)
         cross_flat = cross.reshape(B * D, cross.shape[2], d_model)
 
-        tmp, _ = self.cross_attention(x_flat, cross_flat, cross_flat)
+        tmp, _ = self.cross_attention(x_flat, cross_flat, cross_flat, need_weights=False)
         x_flat = self.norm1(x_flat + self.dropout(tmp))
         x_flat = self.norm2(x_flat + self.dropout(self.mlp(x_flat)))
 
@@ -466,9 +466,6 @@ def objective(trial):
     weight_decay = trial.suggest_float("weight_decay", 1e-6, 1e-3, log=True)
     batch_size = trial.suggest_categorical("batch_size", [32])
 
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, drop_last=False)
-    val_loader   = DataLoader(val_dataset,   batch_size=batch_size, shuffle=False)
-
     model = Crossformer(
         lookback=LOOKBACK,
         num_features=num_total_features,
@@ -482,17 +479,27 @@ def objective(trial):
     ).to(device)
 
     criterion = nn.MSELoss()
-    optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
+    optimizer = optim.AdamW(
+        model.parameters(),
+        lr=learning_rate,
+        weight_decay=weight_decay,
+        fused=(device.type == 'cuda')
+    )
 
     epochs = 30
     patience = 10
     best_val_loss = float('inf')
     patience_counter = 0
+    n_train = X_train_dev.size(0)
+    n_val = X_val_dev.size(0)
+    eval_bs = max(batch_size, 256)
 
     for epoch in range(1, epochs + 1):
         model.train()
-        for bX, by in train_loader:
-            bX, by = bX.to(device), by.to(device)
+        perm = torch.randperm(n_train, device=device)
+        for start in range(0, n_train, batch_size):
+            idx = perm[start:start + batch_size]
+            bX, by = X_train_dev[idx], y_train_dev[idx]
             optimizer.zero_grad(set_to_none=True)
             preds = model(bX)
             loss = criterion(preds, by)
@@ -501,12 +508,13 @@ def objective(trial):
             optimizer.step()
 
         model.eval()
-        val_loss = 0.0
+        val_loss_sum = torch.zeros((), device=device)
         with torch.inference_mode():
-            for bX, by in val_loader:
-                bX, by = bX.to(device), by.to(device)
-                val_loss += criterion(model(bX), by).item() * bX.size(0)
-        val_loss /= len(val_dataset)
+            for start in range(0, n_val, eval_bs):
+                bX = X_val_dev[start:start + eval_bs]
+                by = y_val_dev[start:start + eval_bs]
+                val_loss_sum += criterion(model(bX), by) * bX.size(0)
+        val_loss = float((val_loss_sum / n_val).item())
 
         if val_loss < best_val_loss:
             best_val_loss = val_loss

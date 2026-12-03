@@ -167,6 +167,10 @@ X_train_t, y_train_t = create_windowed_tensors(X_train_scaled, y_train_scaled, L
 X_val_t,   y_val_t   = create_windowed_tensors(X_val_scaled,   y_val_scaled,   LOOKBACK, HORIZON)
 X_test_t,  y_test_t  = create_windowed_tensors(X_test_scaled,  y_test_scaled,  LOOKBACK, HORIZON)
 
+X_train_dev, y_train_dev = X_train_t.to(device), y_train_t.to(device)
+X_val_dev,   y_val_dev   = X_val_t.to(device),   y_val_t.to(device)
+X_test_dev,  y_test_dev  = X_test_t.to(device),  y_test_t.to(device)
+
 # ---------------------------------------------------------
 # 3. Model Architecture: Canonical Crossformer (ICLR 2023)
 # ---------------------------------------------------------
@@ -231,15 +235,15 @@ class TwoStageAttentionLayer(nn.Module):
 
         # Stage 1: Cross-Time Attention
         x_time = x.reshape(B * D, N_seg, d_model)
-        time_enc, _ = self.time_attention(x_time, x_time, x_time)
+        time_enc, _ = self.time_attention(x_time, x_time, x_time, need_weights=False)
         dim_in = self.norm1(x_time + self.dropout(time_enc))
         dim_in = self.norm2(dim_in + self.dropout(self.mlp_time(dim_in)))
 
         # Stage 2: Router-based Cross-Dimension Attention
         dim_send = dim_in.reshape(B, D, N_seg, d_model).permute(0, 2, 1, 3).reshape(B * N_seg, D, d_model)
         batch_router = self.router.expand(B, -1, -1, -1).reshape(B * N_seg, self.factor, d_model)
-        dim_buffer, _ = self.dim_sender(batch_router, dim_send, dim_send)
-        dim_receive, _ = self.dim_receiver(dim_send, dim_buffer, dim_buffer)
+        dim_buffer, _ = self.dim_sender(batch_router, dim_send, dim_send, need_weights=False)
+        dim_receive, _ = self.dim_receiver(dim_send, dim_buffer, dim_buffer, need_weights=False)
         dim_enc = self.norm3(dim_send + self.dropout(dim_receive))
         dim_enc = self.norm4(dim_enc + self.dropout(self.mlp_dim(dim_enc)))
 
@@ -336,7 +340,7 @@ class DecoderLayer(nn.Module):
         x_flat = x.reshape(B * D, out_seg_num, d_model)
         cross_flat = cross.reshape(B * D, cross.shape[2], d_model)
 
-        tmp, _ = self.cross_attention(x_flat, cross_flat, cross_flat)
+        tmp, _ = self.cross_attention(x_flat, cross_flat, cross_flat, need_weights=False)
         x_flat = self.norm1(x_flat + self.dropout(tmp))
         x_flat = self.norm2(x_flat + self.dropout(self.mlp(x_flat)))
 
@@ -432,36 +436,41 @@ CrossformerModel = Crossformer
 # ---------------------------------------------------------
 # 4. Training, Evaluation & Metrics
 # ---------------------------------------------------------
-def train_epoch(model, dataloader, optimizer, criterion, device):
+def train_epoch(model, X_dev, y_dev, batch_size, optimizer, criterion, device):
     model.train()
-    total_loss = 0.0
-    for X_batch, y_batch in dataloader:
-        X_batch, y_batch = X_batch.to(device), y_batch.to(device)
+    n_samples = X_dev.size(0)
+    total_loss = torch.zeros((), device=device)
+    perm = torch.randperm(n_samples, device=device)
+    for start in range(0, n_samples, batch_size):
+        idx = perm[start:start + batch_size]
+        X_batch, y_batch = X_dev[idx], y_dev[idx]
         optimizer.zero_grad(set_to_none=True)
         preds = model(X_batch)
         loss = criterion(preds, y_batch)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
         optimizer.step()
-        total_loss += loss.item() * len(y_batch)
-    return total_loss / len(dataloader.dataset)
+        total_loss += loss.detach() * idx.numel()
+    return float((total_loss / n_samples).item())
 
 
-def evaluate(model, dataloader, criterion, device):
+def evaluate(model, X_dev, y_dev, batch_size, criterion, device):
     model.eval()
-    total_loss = 0.0
-    all_preds, all_trues = [], []
+    n_samples = X_dev.size(0)
+    eval_bs = max(batch_size, 256)
+    total_loss = torch.zeros((), device=device)
+    all_preds = []
     with torch.inference_mode():
-        for X_batch, y_batch in dataloader:
-            X_batch, y_batch = X_batch.to(device), y_batch.to(device)
+        for start in range(0, n_samples, eval_bs):
+            X_batch = X_dev[start:start + eval_bs]
+            y_batch = y_dev[start:start + eval_bs]
             preds = model(X_batch)
             loss = criterion(preds, y_batch)
-            total_loss += loss.item() * len(y_batch)
-            all_preds.append(preds.cpu().numpy())
-            all_trues.append(y_batch.cpu().numpy())
-    preds_arr = np.concatenate(all_preds, axis=0)
-    trues_arr = np.concatenate(all_trues, axis=0)
-    return total_loss / len(dataloader.dataset), preds_arr, trues_arr
+            total_loss += loss * y_batch.size(0)
+            all_preds.append(preds)
+    preds_arr = torch.cat(all_preds, dim=0).cpu().numpy()
+    trues_arr = y_dev.cpu().numpy()
+    return float((total_loss / n_samples).item()), preds_arr, trues_arr
 
 
 def compute_metrics(actual, predicted, peak_threshold):
@@ -563,23 +572,6 @@ def run_seed(seed):
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
 
-    train_loader = DataLoader(
-        TensorDataset(X_train_t, y_train_t),
-        batch_size=CONFIG["batch_size"],
-        shuffle=True,
-        drop_last=False
-    )
-    val_loader = DataLoader(
-        TensorDataset(X_val_t, y_val_t),
-        batch_size=CONFIG["batch_size"],
-        shuffle=False
-    )
-    test_loader = DataLoader(
-        TensorDataset(X_test_t, y_test_t),
-        batch_size=CONFIG["batch_size"],
-        shuffle=False
-    )
-
     model = Crossformer(
         lookback=CONFIG["lookback"],
         num_features=CONFIG["num_features"],
@@ -595,7 +587,12 @@ def run_seed(seed):
     ).to(device)
 
     criterion = nn.MSELoss()
-    optimizer = optim.AdamW(model.parameters(), lr=CONFIG["learning_rate"], weight_decay=CONFIG["weight_decay"])
+    optimizer = optim.AdamW(
+        model.parameters(),
+        lr=CONFIG["learning_rate"],
+        weight_decay=CONFIG["weight_decay"],
+        fused=(device.type == 'cuda')
+    )
     scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=4)
 
     best_val_loss = float('inf')
@@ -607,8 +604,8 @@ def run_seed(seed):
 
     epoch_pbar = tqdm(range(1, CONFIG["epochs"] + 1), desc=f"Seed {seed} Training", leave=True)
     for epoch in epoch_pbar:
-        train_loss = train_epoch(model, train_loader, optimizer, criterion, device)
-        val_loss, _, _ = evaluate(model, val_loader, criterion, device)
+        train_loss = train_epoch(model, X_train_dev, y_train_dev, CONFIG["batch_size"], optimizer, criterion, device)
+        val_loss, _, _ = evaluate(model, X_val_dev, y_val_dev, CONFIG["batch_size"], criterion, device)
         scheduler.step(val_loss)
 
         train_loss_history.append(float(train_loss))
@@ -629,8 +626,8 @@ def run_seed(seed):
     if best_weights is not None:
         model.load_state_dict({k: v.to(device) for k, v in best_weights.items()})
 
-    _, val_preds_s, val_trues_s = evaluate(model, val_loader, criterion, device)
-    _, test_preds_s, test_trues_s = evaluate(model, test_loader, criterion, device)
+    _, val_preds_s, val_trues_s = evaluate(model, X_val_dev, y_val_dev, CONFIG["batch_size"], criterion, device)
+    _, test_preds_s, test_trues_s = evaluate(model, X_test_dev, y_test_dev, CONFIG["batch_size"], criterion, device)
 
     val_preds = scaler_y.inverse_transform(val_preds_s.reshape(-1, 1)).reshape(-1, HORIZON)
     val_trues = scaler_y.inverse_transform(val_trues_s.reshape(-1, 1)).reshape(-1, HORIZON)
