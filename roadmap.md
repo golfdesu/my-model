@@ -77,10 +77,10 @@ flowchart TD
     python tools/aggregate_benchmark.py --dataset all
     ```
   - Verify `docs/benchmark_multi_dataset_summary.md`, `docs/benchmark_summary.md`, and `docs/benchmark_summary.tex` update Model 00 from legacy (`5.0616` / `9.6589`) to verified v8 (`4.9421 ± 0.1484` Caltech / `9.3439 ± 0.1656` JPL).
-- [ ] **2.2 Consolidate Master Ablation Table (`2×2` Factorial + `v7 → v8`)**
+- [x] **2.2 Consolidate Master Ablation Table (`2×2` Factorial + `v7 → v8 → v9` 5-Pillar Leave-One-Out)**
   - Combine:
-    1. Component removal ablations in `outputs/not_fix/ablation_caltech_v3/` & `ablation_jpl_v3/` (`v2_no_eeo`, `v3_no_ortho`, `v4_backbone`).
-    2. Architectural progression in `docs/model00_ablation_history.md` (`v7` → `v8`: Adaptive Gated Residual Readout + Composite Balanced Forecast Loss + Dynamic Cosine-Annealed Orthogonal Reg).
+    1. Legacy `v7` component ablations in `outputs/not_fix/ablation_caltech_v3/` & `ablation_jpl_v3/` (`v2_no_eeo`, `v3_no_ortho`, `v4_backbone`).
+    2. Complete **Model 00 v9 5-Pillar Leave-One-Out Ablation** across 10 seeds on Caltech V3 & JPL V3 (`outputs/alr_fix/ablation_v9_{caltech,jpl}/`, synthesized via `tools/generate_v9_ablation_summary.py` into `docs/ablation_v9_summary.{md,tex}` — commit `3b2f028`).
 - [ ] **2.3 Regenerate All 4K Publication Figures (Pillar 4)**
   - Run in `C:\Users\chaya\Documents\Program\Practice\bencmark`:
     ```bash
@@ -172,6 +172,6 @@ flowchart TD
 | 3 | **Baseline Alignment Resolution** | 32/32 audited; `28_crossformer` FIXED & 10-seed COMPLETE (commit `6c34603`), `02, 14, 16` archived, `15` pruned | ✅ Active Baselines Done |
 | 4 | **Statistical Significance** | Wilcoxon + Diebold-Mariano $p$-values vs top baselines (`docs/statistical_significance_v9.*`) | ✅ Done |
 | 5 | **Table & Figure Parity** | `docs/benchmark_summary.*` & 4K plots match v9 (`4.7593` Caltech / `9.0597` JPL) | 🟡 In Progress (`alr_fix` figures done) |
-| 6 | **Complete Ablation Story** | `2×2` (EEO/Ortho) + `v7 → v8 → v9` progression table | ⏳ Pending |
+| 6 | **Complete Ablation Story** | `2×2` (EEO/Ortho) + `v7 → v8 → v9` 5-pillar ablation (`docs/ablation_v9_summary.*`) | ✅ Done |
 | 7 | **Compiled LaTeX Manuscript** | Zero undefined `\cite{}` or `\ref{}`, advisor-approved | ⏳ Pending |
 | 8 | **Reviewer #2 Stress-Test** | All potential objections answered with empirical evidence | ⏳ Pending |
