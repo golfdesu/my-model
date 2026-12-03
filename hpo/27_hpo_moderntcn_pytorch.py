@@ -450,10 +450,11 @@ def objective(trial):
 # 5. Optuna Study Execution & Result Persistence
 # ---------------------------------------------------------
 if __name__ == '__main__':
+    n_trials = int(os.environ.get("HPO_N_TRIALS", 50))
     print("=" * 70)
     print("🚀 Model 27 HPO: ModernTCN (ICLR 2024) Study")
     print("=" * 70)
-    print("Starting Bayesian HPO Study (50 trials on Caltech ACN)...\n")
+    print(f"Starting Bayesian HPO Study ({n_trials} trials on {dataset_name_tag})...\n")
     optuna.logging.set_verbosity(optuna.logging.INFO)
 
     study = optuna.create_study(
@@ -463,7 +464,7 @@ if __name__ == '__main__':
         study_name="27_hpo_moderntcn_pytorch"
     )
 
-    study.optimize(objective, n_trials=50)
+    study.optimize(objective, n_trials=n_trials)
 
     print("\n" + "=" * 70)
     print("🏆 BEST HYPERPARAMETERS FOUND FOR MODERNTCN:")
@@ -473,7 +474,10 @@ if __name__ == '__main__':
     print(f"\n  - Lowest Validation Loss: {study.best_value:.6f}")
     print("=" * 70)
 
-    output_json = "27_hpo_moderntcn_pytorch_best_params" + os.environ.get('HPO_OUTPUT_SUFFIX', '') + ".json"
+    suffix = os.environ.get("HPO_OUTPUT_SUFFIX")
+    if suffix is None:
+        suffix = f"_{dataset_name_tag}"
+    output_json = f"27_hpo_moderntcn_pytorch_best_params{suffix}.json"
     completed_trials = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
     completed_trials.sort(key=lambda t: t.value)
     top_10 = [
@@ -490,6 +494,7 @@ if __name__ == '__main__':
         "model_name": "27_hpo_moderntcn_pytorch",
         "search_mode": "FULL_100_PERCENT",
         "dataset": dataset_name_tag,
+        "best_trial_number": int(study.best_trial.number),
         "best_val_loss": float(study.best_value),
         "best_params": study.best_params,
         "top_10_trials": top_10

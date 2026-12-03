@@ -252,9 +252,10 @@ def objective(trial):
 # ---------------------------------------------------------
 if __name__ == '__main__':
     print("=" * 65)
+    n_trials = int(os.environ.get("HPO_N_TRIALS", 50))
     print("🚀 iTransformer PyTorch FULL HPO (ICLR 2024)")
     print("=" * 65)
-    print("Starting FULL Optuna Study (50 trials on 100% Data)...\n")
+    print(f"Starting FULL Optuna Study ({n_trials} trials on {dataset_name_tag})...\n")
     optuna.logging.set_verbosity(optuna.logging.INFO)
 
     study = optuna.create_study(
@@ -264,7 +265,7 @@ if __name__ == '__main__':
         study_name="07_hpo_itfm_pytorch_full"
     )
 
-    study.optimize(objective, n_trials=50)
+    study.optimize(objective, n_trials=n_trials)
 
     print("\n" + "=" * 65)
     print("🏆 BEST HYPERPARAMETERS FOUND (FULL SEARCH):")
@@ -274,7 +275,10 @@ if __name__ == '__main__':
     print(f"\n  - Lowest Validation Loss: {study.best_value:.6f}")
     print("=" * 65)
 
-    output_json = "07_hpo_itfm_pytorch_best_params.json"
+    suffix = os.environ.get("HPO_OUTPUT_SUFFIX")
+    if suffix is None:
+        suffix = f"_{dataset_name_tag}"
+    output_json = f"07_hpo_itfm_pytorch_best_params{suffix}.json"
     # Retrieve top 10 trials sorted by value
     completed_trials = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
     completed_trials.sort(key=lambda t: t.value)
@@ -292,18 +296,11 @@ if __name__ == '__main__':
         "model_name": "07_hpo_itfm_pytorch",
         "search_mode": "FULL_100_PERCENT",
         "dataset": dataset_name_tag,
+        "best_trial_number": int(study.best_trial.number),
         "best_val_loss": float(study.best_value),
         "best_params": study.best_params,
         "top_10_trials": top_10
     }
     with open(output_json, "w", encoding="utf-8") as f:
         json.dump(best_data, f, indent=4)
-    print(f"\nSaved best parameters to {output_json}")
-
-    # Also archive to best_params directory if exists
-    archive_dir = os.path.join("best_params", dataset_name_tag)
-    os.makedirs(archive_dir, exist_ok=True)
-    archive_json = os.path.join(archive_dir, output_json)
-    with open(archive_json, "w", encoding="utf-8") as f:
-        json.dump(best_data, f, indent=4)
-    print(f"Archived copy saved to {archive_json}")
+    print(f"\nSaved best parameters strictly to root: {output_json}")

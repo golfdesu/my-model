@@ -219,6 +219,24 @@ else:
     REG_LAMBDA       = 6.470480796341733
     print("Loaded Parsimonious Parameters for Caltech V3")
 
+PARAMS_SOURCE = "builtin_defaults"
+params_json_path = os.environ.get("PARAMS_JSON", "").strip()
+if params_json_path:
+    if not os.path.exists(params_json_path):
+        raise FileNotFoundError(f"PARAMS_JSON file not found: {params_json_path}")
+    with open(params_json_path, "r", encoding="utf-8") as f:
+        raw_params = json.load(f)
+    p = raw_params.get("selected_params") or raw_params.get("best_params") or raw_params
+    LEARNING_RATE    = float(p.get("learning_rate", LEARNING_RATE))
+    MAX_DEPTH        = int(p.get("max_depth", MAX_DEPTH))
+    MIN_CHILD_WEIGHT = float(p.get("min_child_weight", MIN_CHILD_WEIGHT))
+    SUBSAMPLE        = float(p.get("subsample", SUBSAMPLE))
+    COLSAMPLE_BYTREE = float(p.get("colsample_bytree", COLSAMPLE_BYTREE))
+    REG_ALPHA        = float(p.get("reg_alpha", REG_ALPHA))
+    REG_LAMBDA       = float(p.get("reg_lambda", REG_LAMBDA))
+    PARAMS_SOURCE    = params_json_path
+    print(f"Loaded PARAMS_JSON override from {params_json_path}: lr={LEARNING_RATE:.6g}, max_depth={MAX_DEPTH}, min_child_weight={MIN_CHILD_WEIGHT:.4g}, subsample={SUBSAMPLE:.4g}, colsample={COLSAMPLE_BYTREE:.4g}, reg_alpha={REG_ALPHA:.4g}, reg_lambda={REG_LAMBDA:.4g}")
+
 XGB_PARAMS = dict(
     objective='reg:squarederror',
     eval_metric='mae',
@@ -362,6 +380,14 @@ results_data["config"] = {
     "lookback": LOOKBACK,
     "horizon": HORIZON,
     "batch_size": BATCH_SIZE if 'BATCH_SIZE' in globals() or 'BATCH_SIZE' in locals() else None,
+    "learning_rate": LEARNING_RATE,
+    "max_depth": MAX_DEPTH,
+    "min_child_weight": MIN_CHILD_WEIGHT,
+    "subsample": SUBSAMPLE,
+    "colsample_bytree": COLSAMPLE_BYTREE,
+    "reg_alpha": REG_ALPHA,
+    "reg_lambda": REG_LAMBDA,
+    "params_source": PARAMS_SOURCE,
     "seeds": SEEDS if 'SEEDS' in globals() or 'SEEDS' in locals() else None,
     "total_parameters": results_data.get("total_parameters", None)
 }

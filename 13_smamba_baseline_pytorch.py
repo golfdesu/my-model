@@ -343,6 +343,24 @@ else:
     WEIGHT_DECAY  = 2.4480355397297036e-06
     print("Loaded Parsimonious Parameters for Caltech V3")
 
+PARAMS_SOURCE = "builtin_defaults"
+params_json_path = os.environ.get("PARAMS_JSON", "").strip()
+if params_json_path:
+    if not os.path.exists(params_json_path):
+        raise FileNotFoundError(f"PARAMS_JSON file not found: {params_json_path}")
+    with open(params_json_path, "r", encoding="utf-8") as f:
+        raw_params = json.load(f)
+    p = raw_params.get("selected_params") or raw_params.get("best_params") or raw_params
+    D_MODEL       = int(p.get("d_model", D_MODEL))
+    D_STATE       = int(p.get("d_state", D_STATE))
+    NUM_LAYERS    = int(p.get("num_layers", NUM_LAYERS))
+    DROPOUT_RATE  = float(p.get("dropout_rate", p.get("dropout", DROPOUT_RATE)))
+    LEARNING_RATE = float(p.get("learning_rate", LEARNING_RATE))
+    WEIGHT_DECAY  = float(p.get("weight_decay", WEIGHT_DECAY))
+    BATCH_SIZE    = int(p.get("batch_size", BATCH_SIZE))
+    PARAMS_SOURCE = params_json_path
+    print(f"Loaded PARAMS_JSON override from {params_json_path}: d_model={D_MODEL}, d_state={D_STATE}, num_layers={NUM_LAYERS}, dropout={DROPOUT_RATE}, lr={LEARNING_RATE:.6g}, wd={WEIGHT_DECAY:.6g}, batch_size={BATCH_SIZE}")
+
 MODEL_NAME = "13_smamba_baseline_pytorch"
 dataset_suffix = "_caltech" if "caltech" in dataset_name_tag.lower() else "_jpl"
 output_json_filename = f"{MODEL_NAME}_results.json"
@@ -567,6 +585,13 @@ results_data["config"] = {
     "lookback": LOOKBACK,
     "horizon": HORIZON,
     "batch_size": BATCH_SIZE if 'BATCH_SIZE' in globals() or 'BATCH_SIZE' in locals() else None,
+    "d_model": D_MODEL,
+    "d_state": D_STATE,
+    "num_layers": NUM_LAYERS,
+    "dropout_rate": DROPOUT_RATE,
+    "learning_rate": LEARNING_RATE,
+    "weight_decay": WEIGHT_DECAY,
+    "params_source": PARAMS_SOURCE,
     "seeds": SEEDS if 'SEEDS' in globals() or 'SEEDS' in locals() else None,
     "total_parameters": results_data.get("total_parameters", None)
 }

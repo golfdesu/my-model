@@ -249,7 +249,8 @@ SEEDS = [42, 123, 456, 789, 1024, 2024, 2025, 2026, 3407, 9999]
 # Backbone Architecture Parameters (Capacity Parity)
 D_MODEL = 128
 NUM_HEADS = 8
-D_FF = 512
+D_FF_MULT = 4
+D_FF = D_MODEL * D_FF_MULT
 NUM_LAYERS = 2
 
 # Dataset-Specific Parsimonious Hyperparameters
@@ -265,6 +266,26 @@ else:
     LEARNING_RATE = 0.0007348118405270452
     WEIGHT_DECAY  = 6.358358856676247e-05
     print("Loaded Parsimonious Parameters for Caltech V3")
+
+PARAMS_SOURCE = "builtin_defaults"
+params_json_path = os.environ.get("PARAMS_JSON", "").strip()
+if params_json_path:
+    if not os.path.exists(params_json_path):
+        raise FileNotFoundError(f"PARAMS_JSON file not found: {params_json_path}")
+    with open(params_json_path, "r", encoding="utf-8") as f:
+        raw_params = json.load(f)
+    p = raw_params.get("selected_params") or raw_params.get("best_params") or raw_params
+    D_MODEL       = int(p.get("d_model", D_MODEL))
+    NUM_HEADS     = int(p.get("num_heads", NUM_HEADS))
+    D_FF_MULT     = int(p.get("d_ff_mult", D_FF_MULT))
+    D_FF          = D_MODEL * D_FF_MULT
+    NUM_LAYERS    = int(p.get("num_layers", NUM_LAYERS))
+    DROPOUT_RATE  = float(p.get("dropout_rate", p.get("dropout", DROPOUT_RATE)))
+    LEARNING_RATE = float(p.get("learning_rate", LEARNING_RATE))
+    WEIGHT_DECAY  = float(p.get("weight_decay", WEIGHT_DECAY))
+    BATCH_SIZE    = int(p.get("batch_size", BATCH_SIZE))
+    PARAMS_SOURCE = params_json_path
+    print(f"Loaded PARAMS_JSON override from {params_json_path}: d_model={D_MODEL}, num_heads={NUM_HEADS}, d_ff={D_FF}, num_layers={NUM_LAYERS}, dropout={DROPOUT_RATE}, lr={LEARNING_RATE:.6g}, wd={WEIGHT_DECAY:.6g}, batch_size={BATCH_SIZE}")
 
 MODEL_NAME = "01_tfm_enc_pytorch"
 dataset_suffix = "_caltech" if "caltech" in dataset_name_tag.lower() else "_jpl"
@@ -509,6 +530,7 @@ def run_benchmark():
         "dropout_rate": DROPOUT_RATE,
         "learning_rate": LEARNING_RATE,
         "weight_decay": WEIGHT_DECAY,
+        "params_source": PARAMS_SOURCE,
         "dataset": dataset_name_tag,
         "seeds": SEEDS,
         "total_parameters": results_data.get("total_parameters", None)

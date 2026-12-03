@@ -410,6 +410,32 @@ else:
     WEIGHT_DECAY  = 7.055207146763909e-06
     print("Loaded Parsimonious Parameters for Caltech V3")
 
+PARAMS_SOURCE = "builtin_defaults"
+params_json_path = os.environ.get("PARAMS_JSON", "").strip()
+if params_json_path:
+    if not os.path.exists(params_json_path):
+        raise FileNotFoundError(f"PARAMS_JSON file not found: {params_json_path}")
+    with open(params_json_path, "r", encoding="utf-8") as f:
+        raw_params = json.load(f)
+    p = raw_params.get("selected_params") or raw_params.get("best_params") or raw_params
+    HIDDEN_DIM    = int(p.get("hidden_dim", HIDDEN_DIM))
+    N_LAYERS      = int(p.get("n_layers", N_LAYERS))
+    DROPOUT       = float(p.get("dropout", p.get("dropout_rate", DROPOUT)))
+    LEARNING_RATE = float(p.get("learning_rate", LEARNING_RATE))
+    WEIGHT_DECAY  = float(p.get("weight_decay", WEIGHT_DECAY))
+    BATCH_SIZE    = int(p.get("batch_size", BATCH_SIZE))
+    if "pooling_sizes" in p:
+        POOLING_SIZES = list(p["pooling_sizes"])
+    elif "pooling_config" in p:
+        _pool_map = {
+            "standard_8_4_1": [8, 4, 1],
+            "fine_4_2_1": [4, 2, 1],
+            "coarse_16_8_2": [16, 8, 2],
+        }
+        POOLING_SIZES = _pool_map.get(p["pooling_config"], POOLING_SIZES)
+    PARAMS_SOURCE = params_json_path
+    print(f"Loaded PARAMS_JSON override from {params_json_path}: pooling_sizes={POOLING_SIZES}, hidden_dim={HIDDEN_DIM}, n_layers={N_LAYERS}, dropout={DROPOUT}, lr={LEARNING_RATE:.6g}, wd={WEIGHT_DECAY:.6g}, batch_size={BATCH_SIZE}")
+
 CONFIG = {
     "lookback": LOOKBACK,
     "num_features": num_total_features,
@@ -418,6 +444,7 @@ CONFIG = {
     "n_layers": N_LAYERS,
     "hidden_dim": HIDDEN_DIM,
     "dropout": DROPOUT,
+    "params_source": PARAMS_SOURCE,
     "learning_rate": LEARNING_RATE,
     "weight_decay": WEIGHT_DECAY,
     "batch_size": BATCH_SIZE,
