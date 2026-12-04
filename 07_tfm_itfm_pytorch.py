@@ -62,26 +62,11 @@ else:
 # 1. Data Loading & Preprocessing
 # ---------------------------------------------------------
 dataset_target = os.environ.get('DATASET_TARGET', 'acn_caltech_ready_v3')
-if 'caltech' in dataset_target.lower():
-    csv_candidates = [
-        '../data_cleaned/acn_caltech_ready_v3.csv',
-        'data_cleaned/acn_caltech_ready_v3.csv',
-        '../../data_cleaned/acn_caltech_ready_v3.csv',
-        'acn_caltech_ready_v3.csv',
-        '../data_cleaned/acn_caltech_ready2.csv',
-        'data_cleaned/acn_caltech_ready2.csv'
-    ]
-    dataset_name_tag = 'acn_caltech_v3'
-else:
-    csv_candidates = [
-        '../data_cleaned/acn_jpl_ready_v3.csv',
-        'data_cleaned/acn_jpl_ready_v3.csv',
-        '../../data_cleaned/acn_jpl_ready_v3.csv',
-        'acn_jpl_ready_v3.csv',
-        '../data_cleaned/acn_jpn_ready_v3.csv',
-        'data_cleaned/acn_jpn_ready_v3.csv'
-    ]
-    dataset_name_tag = 'acn_jpl'
+_ROUTER_ROOT = os.path.dirname(os.path.abspath(__file__))
+if _ROUTER_ROOT not in sys.path:
+    sys.path.insert(0, _ROUTER_ROOT)
+from pipeline.dataset_router import resolve_dataset_config
+csv_candidates, dataset_name_tag, dataset_suffix = resolve_dataset_config(dataset_target)
 
 data_path = None
 for cand in csv_candidates:
@@ -272,6 +257,11 @@ if params_json_path:
     print(f"Loaded PARAMS_JSON override from {params_json_path}: d_model={D_MODEL}, num_heads={NUM_HEADS}, d_ff={D_FF}, num_layers={NUM_LAYERS}, dropout={DROPOUT_RATE}, lr={LEARNING_RATE:.6g}, wd={WEIGHT_DECAY:.6g}, batch_size={BATCH_SIZE}")
 
 output_json_filename = "07_tfm_itfm_pytorch_results.json"
+output_json_dataset_filename = f"07_tfm_itfm_pytorch{dataset_suffix}_results.json"
+output_pt_filename = "07_tfm_itfm_pytorch_best.pt"
+output_pt_dataset_filename = f"07_tfm_itfm_pytorch{dataset_suffix}_best.pt"
+output_npz_filename = "07_tfm_itfm_pytorch_predictions.npz"
+output_npz_dataset_filename = f"07_tfm_itfm_pytorch{dataset_suffix}_predictions.npz"
 results_data = {
     "model_name": "07_tfm_itfm_pytorch",
     "dataset": dataset_name_tag,
@@ -433,9 +423,10 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
     if best_val_loss < best_overall_val_loss and best_model_weights is not None:
         best_overall_val_loss = best_val_loss
         best_seed_id = SEED
-        torch.save(best_model_weights, f"07_tfm_itfm_pytorch_best.pt")
+        torch.save(best_model_weights, output_pt_filename)
+        torch.save(best_model_weights, output_pt_dataset_filename)
         results_data["best_seed"] = int(SEED)
-        print(f"  [Checkpoint] New overall best model saved from SEED {SEED} (Val Loss: {best_val_loss:.6f}) -> 07_tfm_itfm_pytorch_best.pt")
+        print(f"  [Checkpoint] New overall best model saved from SEED {SEED} (Val Loss: {best_val_loss:.6f}) -> {output_pt_filename} & {output_pt_dataset_filename}")
 
     results_data["seeds"][str(SEED)] = {
         "training_time_seconds": seed_duration,
@@ -454,7 +445,9 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
     }
     with open(output_json_filename, "w", encoding="utf-8") as f:
         json.dump(results_data, f, indent=2)
-    print(f"Successfully saved SEED {SEED} results to {output_json_filename} (Runtime: {seed_duration}s)")
+    with open(output_json_dataset_filename, "w", encoding="utf-8") as f:
+        json.dump(results_data, f, indent=2)
+    print(f"Successfully saved SEED {SEED} results to {output_json_filename} & {output_json_dataset_filename} (Runtime: {seed_duration}s)")
 
     gc.collect()
     if device.type == 'cuda':
@@ -467,8 +460,9 @@ all_predictions["y_true"] = y_true_kw.astype(np.float32)
 pred_stack = np.stack([all_predictions[f"seed_{s}"] for s in SEEDS], axis=0)
 all_predictions["pred_mean"] = np.mean(pred_stack, axis=0).astype(np.float32)
 all_predictions["pred_std"] = np.std(pred_stack, axis=0).astype(np.float32)
-np.savez_compressed(f"07_tfm_itfm_pytorch_predictions.npz", **all_predictions)
-print(f"Successfully saved all seed predictions to 07_tfm_itfm_pytorch_predictions.npz")
+np.savez_compressed(output_npz_filename, **all_predictions)
+np.savez_compressed(output_npz_dataset_filename, **all_predictions)
+print(f"Successfully saved all seed predictions to {output_npz_filename} & {output_npz_dataset_filename}")
 
 print(f"\n======================================================================")
 print(f"FINAL SUMMARY ACROSS {len(SEEDS)} SEEDS — 07_tfm_itfm_pytorch")
@@ -504,4 +498,6 @@ results_data["config"] = {
 results_data["summary"] = summary_dict
 with open(output_json_filename, "w", encoding="utf-8") as f:
     json.dump(results_data, f, indent=2)
-print(f"\nSaved results to {output_json_filename}")
+with open(output_json_dataset_filename, "w", encoding="utf-8") as f:
+    json.dump(results_data, f, indent=2)
+print(f"\nSaved results to {output_json_filename} & {output_json_dataset_filename}")

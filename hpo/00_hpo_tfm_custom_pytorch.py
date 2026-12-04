@@ -72,28 +72,11 @@ if __name__ == '__main__':
 # 1. Dataset Loading & Preprocessing (Paper Invariants: Caltech with Weather)
 # ==============================================================================
 dataset_target = os.environ.get('DATASET_TARGET', 'acn_jpl_ready_v3')
-if 'caltech' in dataset_target.lower():
-    csv_candidates = [
-        '../data_cleaned/acn_caltech_ready_v3.csv',
-        'data_cleaned/acn_caltech_ready_v3.csv',
-        '../../data_cleaned/acn_caltech_ready_v3.csv',
-        'acn_caltech_ready_v3.csv',
-        '../data_cleaned/acn_caltech_ready2.csv',
-        'data_cleaned/acn_caltech_ready2.csv'
-    ]
-    dataset_name_tag = 'acn_caltech_v3'
-else:
-    csv_candidates = [
-        '../data_cleaned/acn_jpl_ready_v3.csv',
-        'data_cleaned/acn_jpl_ready_v3.csv',
-        '../data_cleaned/acn_jpn_ready_v3.csv',
-        'data_cleaned/acn_jpn_ready_v3.csv',
-        '../../data_cleaned/acn_jpl_ready_v3.csv',
-        '../../data_cleaned/acn_jpn_ready_v3.csv',
-        'acn_jpl_ready_v3.csv',
-        'acn_jpn_ready_v3.csv'
-    ]
-    dataset_name_tag = 'acn_jpl'
+_ROUTER_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROUTER_ROOT not in sys.path:
+    sys.path.insert(0, _ROUTER_ROOT)
+from pipeline.dataset_router import resolve_dataset_config
+csv_candidates, dataset_name_tag, _dataset_suffix = resolve_dataset_config(dataset_target)
 
 data_path = None
 for cand in csv_candidates:

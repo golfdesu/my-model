@@ -52,26 +52,11 @@ else:
 
 # Load and clean dataset (Dynamic Target: Caltech V3 / JPL V3)
 dataset_target = os.environ.get('DATASET_TARGET', 'acn_caltech_ready_v3')
-if 'caltech' in dataset_target.lower():
-    csv_candidates = [
-        '../data_cleaned/acn_caltech_ready_v3.csv',
-        'data_cleaned/acn_caltech_ready_v3.csv',
-        '../../data_cleaned/acn_caltech_ready_v3.csv',
-        'acn_caltech_ready_v3.csv',
-        '../data_cleaned/acn_caltech_ready2.csv',
-        'data_cleaned/acn_caltech_ready2.csv'
-    ]
-    dataset_name_tag = 'acn_caltech_v3'
-else:
-    csv_candidates = [
-        '../data_cleaned/acn_jpl_ready_v3.csv',
-        'data_cleaned/acn_jpl_ready_v3.csv',
-        '../../data_cleaned/acn_jpl_ready_v3.csv',
-        'acn_jpl_ready_v3.csv',
-        '../data_cleaned/acn_jpn_ready_v3.csv',
-        'data_cleaned/acn_jpn_ready_v3.csv'
-    ]
-    dataset_name_tag = 'acn_jpl'
+_ROUTER_ROOT = os.path.dirname(os.path.abspath(__file__))
+if _ROUTER_ROOT not in sys.path:
+    sys.path.insert(0, _ROUTER_ROOT)
+from pipeline.dataset_router import resolve_dataset_config
+csv_candidates, dataset_name_tag, dataset_suffix = resolve_dataset_config(dataset_target)
 
 data_path = None
 for cand in csv_candidates:
@@ -339,7 +324,7 @@ if params_json_path:
     print(f"Loaded PARAMS_JSON override from {params_json_path}: patch_len={PATCH_LEN}, stride={STRIDE}, d_model={D_MODEL}, num_heads={NUM_HEADS}, d_ff={D_FF}, num_layers={NUM_LAYERS}, dropout={DROPOUT_RATE}, lr={LEARNING_RATE:.6g}, wd={WEIGHT_DECAY:.6g}, batch_size={BATCH_SIZE}")
 
 MODEL_NAME = "06_tfm_ptst_pytorch"
-dataset_suffix = "_caltech" if "caltech" in dataset_name_tag.lower() else "_jpl"
+# dataset_suffix resolved via pipeline.dataset_router
 output_json_filename = f"{MODEL_NAME}_results.json"
 output_json_dataset_filename = f"{MODEL_NAME}{dataset_suffix}_results.json"
 output_pt_filename = f"{MODEL_NAME}_best.pt"

@@ -93,11 +93,9 @@ FAILED=0
 
 resolve_params_json() {
     local ds=$1
-    if [[ "${ds}" == *"caltech"* ]]; then
-        echo "00_selected_params_acn_caltech_v3.json"
-    else
-        echo "00_selected_params_acn_jpl.json"
-    fi
+    local tag
+    tag=$(python -c "from pipeline.dataset_router import resolve_dataset_tag; print(resolve_dataset_tag('${ds}'))")
+    echo "00_selected_params_${tag}.json"
 }
 
 run_ablation() {

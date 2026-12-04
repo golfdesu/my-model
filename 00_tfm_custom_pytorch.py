@@ -72,26 +72,11 @@ else:
 # 1. Dataset Loading & Preprocessing (Caltech/JPN with Weather)
 # ==============================================================================
 dataset_target = os.environ.get('DATASET_TARGET', 'acn_caltech_ready_v3')
-if 'caltech' in dataset_target.lower():
-    csv_candidates = [
-        '../data_cleaned/acn_caltech_ready_v3.csv',
-        'data_cleaned/acn_caltech_ready_v3.csv',
-        '../../data_cleaned/acn_caltech_ready_v3.csv',
-        'acn_caltech_ready_v3.csv',
-        '../data_cleaned/acn_caltech_ready2.csv',
-        'data_cleaned/acn_caltech_ready2.csv'
-    ]
-    dataset_name_tag = 'acn_caltech_v3'
-else:
-    csv_candidates = [
-        '../data_cleaned/acn_jpl_ready_v3.csv',
-        'data_cleaned/acn_jpl_ready_v3.csv',
-        '../../data_cleaned/acn_jpl_ready_v3.csv',
-        'acn_jpl_ready_v3.csv',
-        '../data_cleaned/acn_jpn_ready_v3.csv',
-        'data_cleaned/acn_jpn_ready_v3.csv'
-    ]
-    dataset_name_tag = 'acn_jpl'
+_ROUTER_ROOT = os.path.dirname(os.path.abspath(__file__))
+if _ROUTER_ROOT not in sys.path:
+    sys.path.insert(0, _ROUTER_ROOT)
+from pipeline.dataset_router import resolve_dataset_config
+csv_candidates, dataset_name_tag, dataset_suffix = resolve_dataset_config(dataset_target)
 
 data_path = None
 for cand in csv_candidates:
@@ -319,7 +304,7 @@ ablation_tag_raw = os.environ.get('ABLATION_TAG', '').strip()
 ablation_tag = f"_{ablation_tag_raw}" if (ablation_tag_raw and not ablation_tag_raw.startswith('_')) else ablation_tag_raw
 file_prefix = f"00_tfm_custom_pytorch{ablation_tag}"
 
-dataset_suffix = "_caltech" if "caltech" in dataset_name_tag.lower() else "_jpl"
+# dataset_suffix resolved via pipeline.dataset_router
 output_json_filename = f"{file_prefix}_results.json"
 output_json_dataset_filename = f"{file_prefix}{dataset_suffix}_results.json"
 output_pt_filename = f"{file_prefix}_best.pt"

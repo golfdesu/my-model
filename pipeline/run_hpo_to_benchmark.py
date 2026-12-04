@@ -20,6 +20,10 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from pipeline.dataset_router import resolve_dataset_tag
 
 MODEL_ORDER = ["00", "01", "06", "07", "10", "13", "17", "24", "27", "28"]
 
@@ -108,9 +112,7 @@ MODEL_REGISTRY = {
 
 
 def _resolve_dataset_tag(dataset_name: str) -> str:
-    if "caltech" in dataset_name.lower():
-        return "acn_caltech_v3"
-    return "acn_jpl"
+    return resolve_dataset_tag(dataset_name)
 
 
 def _capacity_score(params: dict) -> int:

@@ -107,10 +107,7 @@ for ds in ${DATASETS}; do
     if [ "${SKIP_HPO}" = "1" ] || [ "${SKIP_HPO}" = "true" ]; then
         skip_flag="--skip-hpo"
     elif [ "${SKIP_HPO}" = "auto" ] && [ "${MODEL_ID}" != "all" ]; then
-        ds_tag="acn_jpl"
-        if [[ "${ds,,}" == *"caltech"* ]]; then
-            ds_tag="acn_caltech_v3"
-        fi
+        ds_tag=$(python -c "from pipeline.dataset_router import resolve_dataset_tag; print(resolve_dataset_tag('${ds}'))")
         if ls ${MODEL_ID}_hpo_*_best_params_${ds_tag}.json 1>/dev/null 2>&1; then
             echo ">>> [SKIP_HPO]  Found existing root HPO JSON for MODEL_ID=${MODEL_ID} (${ds_tag}) -> passing --skip-hpo"
             skip_flag="--skip-hpo"
