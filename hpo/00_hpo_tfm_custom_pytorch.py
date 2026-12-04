@@ -235,7 +235,7 @@ def objective(trial):
         dropout_rate=dropout_rate,
         endo_indices=endo_indices,
         exo_indices=exo_indices,
-        use_multiscale_frontend=True,
+        use_multiscale_frontend=False,
         use_zero_inflated=True,
         non_negative=True,
         softplus_beta=softplus_beta

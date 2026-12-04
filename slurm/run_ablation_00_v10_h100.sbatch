@@ -1,14 +1,14 @@
 #!/bin/bash
 # ==============================================================================
-# SLURM Job Script: Model 00 v10 6-Pillar Leave-One-Out Ablation Study (H100)
+# SLURM Job Script: Model 00 v10 5-Pillar Leave-One-Out Ablation Study (H100)
 # Target Variants (all 10 deterministic seeds, using v10 HPO PARAMS_JSON):
 #   1. v10_no_eeo           : V9_USE_EEO=0
 #   2. v10_no_zero_inflated : V10_USE_ZERO_INFLATED=0
 #   3. v10_no_nonneg        : V9_NON_NEGATIVE=0
-#   4. v10_no_multiscale    : V9_USE_MULTISCALE=0
-#   5. v10_no_ortho         : V9_USE_ORTHO=0
-#   6. v10_no_peak_loss     : V9_PEAK_WEIGHT=0, V9_UNDER_ASYM=0
-# (Full Model 00 v10 benchmark is run by slurm/run_pipeline_model_h100.sbatch)
+#   4. v10_no_ortho         : V9_USE_ORTHO=0
+#   5. v10_no_peak_loss     : V9_PEAK_WEIGHT=0, V9_UNDER_ASYM=0
+# (MultiScale frontend removed in v10 after proving detrimental on both datasets;
+#  Full Model 00 v10 benchmark is run by slurm/run_pipeline_model_h100.sbatch)
 # Target Hardware: compute4 node (NVIDIA H100 80GB HBM3, Erawan HPC)
 # Partition      : gpu-h100 (requested: 16:00:00)
 # Output Rule    : Strict Root-Level Artifact Invariant (no subfolder creation)
@@ -36,7 +36,7 @@ echo "Job Name            : $SLURM_JOB_NAME"
 echo "Start Time          : $(date '+%Y-%m-%d %H:%M:%S')"
 echo "Working Directory   : $(pwd)"
 echo "Target Hardware     : NVIDIA H100 80GB HBM3 (Hopper, compute4)"
-echo "Target Task         : Model 00 v10 6-Pillar Leave-One-Out Ablation Study"
+echo "Target Task         : Model 00 v10 5-Pillar Leave-One-Out Ablation Study"
 echo "Datasets            : ${DATASETS}"
 echo "Output Directory    : $(pwd) (Root strictly)"
 echo "Unified Log File    : logs/${SLURM_JOB_NAME}_${SLURM_JOB_ID}.out"
@@ -164,12 +164,11 @@ for ds in ${DATASETS}; do
     fi
     echo "Resolved v10 HPO Params for ${ds}: ${PARAMS_FILE}"
 
-    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_eeo"           "1" "1" "1" "0" "1" ""  ""
-    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_zero_inflated" "1" "0" "1" "1" "1" ""  ""
-    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_nonneg"        "1" "1" "0" "1" "1" ""  ""
-    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_multiscale"    "0" "1" "1" "1" "1" ""  ""
-    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_ortho"         "1" "1" "1" "1" "0" ""  ""
-    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_peak_loss"     "1" "1" "1" "1" "1" "0" "0"
+    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_eeo"           "0" "1" "1" "0" "1" ""  ""
+    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_zero_inflated" "0" "0" "1" "1" "1" ""  ""
+    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_nonneg"        "0" "1" "0" "1" "1" ""  ""
+    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_ortho"         "0" "1" "1" "1" "0" ""  ""
+    run_ablation "${ds}" "${PARAMS_FILE}" "v10_no_peak_loss"     "0" "1" "1" "1" "1" "0" "0"
 done
 
 TOTAL_END=$(date +%s)
@@ -179,9 +178,9 @@ TOTAL_MIN=$(((TOTAL_DIFF % 3600) / 60))
 
 echo "=============================================================================="
 if [ ${FAILED} -eq 0 ]; then
-    echo ">>> MODEL 00 v10 6-PILLAR ABLATION STUDY COMPLETED SUCCESSFULLY"
+    echo ">>> MODEL 00 v10 5-PILLAR ABLATION STUDY COMPLETED SUCCESSFULLY"
 else
-    echo ">>> MODEL 00 v10 6-PILLAR ABLATION STUDY COMPLETED WITH FAILURES"
+    echo ">>> MODEL 00 v10 5-PILLAR ABLATION STUDY COMPLETED WITH FAILURES"
 fi
 echo "Total Elapsed Time  : ${TOTAL_HOURS}h ${TOTAL_MIN}m (${TOTAL_DIFF}s)"
 echo "Finished at         : $(date '+%Y-%m-%d %H:%M:%S')"

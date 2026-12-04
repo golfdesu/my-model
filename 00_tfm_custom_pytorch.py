@@ -300,7 +300,7 @@ if params_json_path:
     print(f"Loaded external hyperparameters from PARAMS_JSON: {params_json_path}")
 
 # v10 Architectural & Loss Controls (env-overridable for clean v10 ablations)
-USE_MULTISCALE_FRONTEND = os.environ.get('V9_USE_MULTISCALE', '1') == '1'
+USE_MULTISCALE_FRONTEND = os.environ.get('V9_USE_MULTISCALE', '0') == '1'
 USE_ZERO_INFLATED_HEAD  = os.environ.get('V10_USE_ZERO_INFLATED', '1') == '1'
 NON_NEGATIVE_HEAD       = os.environ.get('V9_NON_NEGATIVE', '1') == '1'
 USE_EEO                 = os.environ.get('V9_USE_EEO', '1') == '1'
@@ -340,20 +340,21 @@ results_data = {
     "base_model": "07_tfm_itfm_pytorch",
     "version": "v10_structural_eeo_zi_nonneg",
     "params_source": params_source,
-    "active_custom_features": [
-        "residual_multiscale_temporal_frontend",
-        "inverted_variate_tokenization",
-        "structural_dual_stream_eeo_cross_attention",
-        "endogenous_only_readout_stream",
-        "pre_ln_rmsnorm_backbone",
-        "fast_sdpa_fused_attention",
-        "independent_qkv_subspace_projections",
-        "calibrated_dual_level_eeo_orthogonality",
-        "zero_inflated_regime_gated_nonneg_head",
-        "peak_aware_composite_forecast_loss",
-        "dynamic_cosine_annealed_orthogonal_regularization",
-        "zero_copy_gpu_resident_tensors"
-    ],
+    "active_custom_features": (
+        (["residual_multiscale_temporal_frontend"] if USE_MULTISCALE_FRONTEND else []) + [
+            "inverted_variate_tokenization",
+            "structural_dual_stream_eeo_cross_attention",
+            "endogenous_only_readout_stream",
+            "pre_ln_rmsnorm_backbone",
+            "fast_sdpa_fused_attention",
+            "independent_qkv_subspace_projections",
+            "calibrated_dual_level_eeo_orthogonality",
+            "zero_inflated_regime_gated_nonneg_head",
+            "peak_aware_composite_forecast_loss",
+            "dynamic_cosine_annealed_orthogonal_regularization",
+            "zero_copy_gpu_resident_tensors"
+        ]
+    ),
     "attn_orthogonal_reg_strength": ATTN_ORTHOGONAL_REG,
     "inter_head_orthogonal_reg_strength": INTER_HEAD_ORTHOGONAL_REG,
     "eeo_orthogonal_reg_strength": EEO_ORTHOGONAL_REG,

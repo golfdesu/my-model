@@ -183,7 +183,7 @@ class InvertedCustomTransformer(nn.Module):
     def __init__(self, lookback, num_features=None, num_variates=None, horizon=48, target_ch_idx=None,
                  d_model=128, num_heads=8, d_ff=512, num_layers=2, dropout_rate=0.1,
                  endo_indices=None, exo_indices=None,
-                 use_multiscale_frontend=True, use_zero_inflated=True,
+                 use_multiscale_frontend=False, use_zero_inflated=True,
                  non_negative=True, softplus_beta=10.0):
         super().__init__()
         self.lookback = lookback
