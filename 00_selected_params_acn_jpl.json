@@ -1,0 +1,40 @@
+{
+    "model_name": "00_hpo_tfm_custom_pytorch",
+    "version": "v10_structural_eeo_zi_nonneg",
+    "dataset": "acn_jpl",
+    "selected_trial_number": 21,
+    "selected_rank": 1,
+    "selected_val_loss": 0.018116631340331067,
+    "best_val_loss": 0.018116631340331067,
+    "delta_pct": 0.0,
+    "epsilon": 0.01,
+    "min_dropout": null,
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 21,
+            "val_loss": 0.018116631340331067,
+            "capacity_score": 131072,
+            "dropout_rate": 0.05
+        }
+    ],
+    "rationale": "Selected Rank 1 Trial 21 (val_loss=0.018117) as minimal-loss parsimonious optimum among 1 candidate(s) within epsilon=1.00% tolerance.",
+    "selected_params": {
+        "d_model": 128,
+        "num_heads": 8,
+        "d_ff_mult": 4,
+        "num_layers": 2,
+        "dropout_rate": 0.05,
+        "learning_rate": 0.0007428460112826292,
+        "weight_decay": 1.8246783353621913e-05,
+        "batch_size": 32,
+        "attn_orthogonal_reg": 1.4820102913280443e-06,
+        "inter_head_orthogonal_reg": 1.6574664813560835e-05,
+        "eeo_orthogonal_reg": 0.0011743110970687304,
+        "loss_alpha": 0.4,
+        "peak_weight": 0.3,
+        "under_asym": 0.2,
+        "softplus_beta": 10.0
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/00_hpo_tfm_custom_pytorch_best_params_acn_jpl.json"
+}

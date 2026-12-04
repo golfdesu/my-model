@@ -1,0 +1,68 @@
+{
+    "model_name": "00_hpo_tfm_custom_pytorch",
+    "version": "v10_structural_eeo_zi_nonneg",
+    "dataset": "acn_caltech_v3",
+    "selected_trial_number": 30,
+    "selected_rank": 1,
+    "selected_val_loss": 0.011920550131106286,
+    "best_val_loss": 0.011920550131106286,
+    "delta_pct": 0.0,
+    "epsilon": 0.01,
+    "min_dropout": null,
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 30,
+            "val_loss": 0.011920550131106286,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1
+        },
+        {
+            "rank": 2,
+            "trial_number": 29,
+            "val_loss": 0.01194767152225836,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1
+        },
+        {
+            "rank": 3,
+            "trial_number": 13,
+            "val_loss": 0.011971733458856918,
+            "capacity_score": 131072,
+            "dropout_rate": 0.2
+        },
+        {
+            "rank": 4,
+            "trial_number": 34,
+            "val_loss": 0.011988099857056126,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1
+        },
+        {
+            "rank": 5,
+            "trial_number": 46,
+            "val_loss": 0.012032374157129891,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1
+        }
+    ],
+    "rationale": "Selected Rank 1 Trial 30 (val_loss=0.011921) as minimal-loss parsimonious optimum among 5 candidate(s) within epsilon=1.00% tolerance.",
+    "selected_params": {
+        "d_model": 128,
+        "num_heads": 8,
+        "d_ff_mult": 4,
+        "num_layers": 2,
+        "dropout_rate": 0.1,
+        "learning_rate": 0.001450953365909895,
+        "weight_decay": 6.334986369388556e-05,
+        "batch_size": 32,
+        "attn_orthogonal_reg": 0.0010783013377906106,
+        "inter_head_orthogonal_reg": 3.241179181578685e-06,
+        "eeo_orthogonal_reg": 3.208782910901328e-05,
+        "loss_alpha": 0.2,
+        "peak_weight": 0.15,
+        "under_asym": 0.2,
+        "softplus_beta": 5.0
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/00_hpo_tfm_custom_pytorch_best_params_acn_caltech_v3.json"
+}
