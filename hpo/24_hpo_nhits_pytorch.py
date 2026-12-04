@@ -11,7 +11,7 @@
 # - hidden_dim: [64, 128, 256]
 # - n_layers: [2, 3]
 # - pooling_mode: ["standard" (8,4,1), "fine" (4,2,1), "coarse" (16,8,2)]
-# - dropout: [0.05, 0.10, 0.15, 0.20]
+# - dropout: [0.10, 0.15, 0.20]
 # - learning_rate: [1e-4, 2e-3] (log-scale)
 # - weight_decay: [1e-6, 1e-3] (log-scale)
 # - batch_size: [64, 128, 256]
@@ -339,7 +339,7 @@ def objective(trial):
     else:
         pooling_sizes = [16, 8, 2]
 
-    dropout = trial.suggest_categorical("dropout", [0.05, 0.10, 0.15, 0.20])
+    dropout = trial.suggest_categorical("dropout", [0.10, 0.15, 0.20])
 
     learning_rate = trial.suggest_float("learning_rate", 1e-4, 2e-3, log=True)
     weight_decay  = trial.suggest_float("weight_decay", 1e-6, 1e-3, log=True)

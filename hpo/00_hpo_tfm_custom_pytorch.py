@@ -205,7 +205,7 @@ def objective(trial):
     d_ff_mult    = trial.suggest_categorical('d_ff_mult', [4])
     d_ff         = d_model * d_ff_mult
     num_layers   = trial.suggest_categorical('num_layers', [2])
-    dropout_rate = trial.suggest_float('dropout_rate', 0.05, 0.25, step=0.05)
+    dropout_rate = trial.suggest_float('dropout_rate', 0.10, 0.25, step=0.05)
 
     # Optimization Hyperparameters
     learning_rate = trial.suggest_float('learning_rate', 1e-4, 3e-3, log=True)

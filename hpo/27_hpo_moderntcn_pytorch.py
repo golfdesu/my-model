@@ -13,7 +13,7 @@
 # - kernel_size: [13, 25, 49]
 # - num_layers: [2, 3, 4]
 # - ffn_mult: [2, 4]
-# - dropout: [0.05, 0.10, 0.15, 0.20]
+# - dropout: [0.10, 0.15, 0.20]
 # - learning_rate: [1e-4, 2e-3] (log-scale)
 # - weight_decay: [1e-6, 1e-3] (log-scale)
 # - batch_size: [64, 128, 256]
@@ -383,7 +383,7 @@ def objective(trial):
     kernel_size = trial.suggest_categorical("kernel_size", [13, 25, 49])
     num_layers = trial.suggest_categorical("num_layers", [2])
     ffn_ratio = trial.suggest_categorical("ffn_ratio", [1, 2])
-    dropout = trial.suggest_categorical("dropout", [0.05, 0.10, 0.15, 0.20])
+    dropout = trial.suggest_categorical("dropout", [0.10, 0.15, 0.20])
     learning_rate = trial.suggest_float("learning_rate", 1e-4, 2e-3, log=True)
     weight_decay = trial.suggest_float("weight_decay", 1e-6, 1e-3, log=True)
     batch_size = trial.suggest_categorical("batch_size", [32])

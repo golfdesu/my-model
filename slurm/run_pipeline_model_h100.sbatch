@@ -27,6 +27,8 @@ mkdir -p logs
 MODEL_ID="${MODEL_ID:-28}"
 DATASETS="${DATASETS:-acn_caltech_ready_v3 acn_jpl_ready_v3}"
 EPSILON="${EPSILON:-0.01}"
+MIN_DROPOUT="${MIN_DROPOUT:-0.10}"
+SELECTION_MODE="${SELECTION_MODE:-safest}"
 SKIP_HPO="${SKIP_HPO:-0}"
 
 echo "=============================================================================="
@@ -37,7 +39,7 @@ echo "Job Name            : $SLURM_JOB_NAME"
 echo "Start Time          : $(date '+%Y-%m-%d %H:%M:%S')"
 echo "Working Directory   : $(pwd)"
 echo "Target Hardware     : NVIDIA H100 80GB HBM3 (Hopper, compute4)"
-echo "Pipeline Target     : MODEL_ID=${MODEL_ID} | DATASETS=${DATASETS} | EPSILON=${EPSILON} | SKIP_HPO=${SKIP_HPO}"
+echo "Pipeline Target     : MODEL_ID=${MODEL_ID} | DATASETS=${DATASETS} | EPSILON=${EPSILON} | MIN_DROPOUT=${MIN_DROPOUT} | MODE=${SELECTION_MODE} | SKIP_HPO=${SKIP_HPO}"
 echo "Output Directory    : Root directory ($(pwd)) strictly"
 echo "Unified Log File    : logs/${SLURM_JOB_NAME}_${SLURM_JOB_ID}.out"
 echo "=============================================================================="
@@ -115,7 +117,7 @@ for ds in ${DATASETS}; do
         fi
     fi
 
-    python -u pipeline/run_hpo_to_benchmark.py --model "${MODEL_ID}" --dataset "${ds}" --epsilon "${EPSILON}" ${skip_flag}
+    python -u pipeline/run_hpo_to_benchmark.py --model "${MODEL_ID}" --dataset "${ds}" --epsilon "${EPSILON}" --min-dropout "${MIN_DROPOUT}" --selection-mode "${SELECTION_MODE}" ${skip_flag}
     exit_code=$?
 
     step_end=$(date +%s)

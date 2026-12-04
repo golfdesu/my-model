@@ -275,7 +275,7 @@ def objective(trial):
     d_ff = d_model * ff_mult
 
     num_layers   = trial.suggest_categorical('num_layers', [2])
-    dropout_rate = trial.suggest_float('dropout_rate', 0.05, 0.2, step=0.05)
+    dropout_rate = trial.suggest_float('dropout_rate', 0.10, 0.2, step=0.05)
     learning_rate = trial.suggest_float('learning_rate', 1e-4, 1e-3, log=True)
     weight_decay  = trial.suggest_float('weight_decay', 1e-6, 1e-3, log=True)
     batch_size    = trial.suggest_categorical('batch_size', [32])

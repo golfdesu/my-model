@@ -203,7 +203,7 @@ class GRUBaseline(nn.Module):
 def objective(trial):
     d_model      = trial.suggest_categorical('d_model', [128])
     num_layers   = trial.suggest_categorical('num_layers', [2])
-    dropout_rate = trial.suggest_float('dropout_rate', 0.05, 0.3, step=0.05)
+    dropout_rate = trial.suggest_float('dropout_rate', 0.10, 0.3, step=0.05)
     lr           = trial.suggest_float('learning_rate', 1e-4, 5e-3, log=True)
     weight_decay = trial.suggest_float('weight_decay', 1e-6, 1e-2, log=True)
     batch_size   = trial.suggest_categorical('batch_size', [32])

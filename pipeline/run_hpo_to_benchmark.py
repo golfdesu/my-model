@@ -12,7 +12,9 @@ HPC Root-Level Artifact Invariant.
 
 import argparse
 import json
+import math
 import os
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -141,19 +143,108 @@ def _capacity_score(params: dict) -> int:
     return num_layers * (d_model ** 2) * d_ff_mult
 
 
+def _safety_diagnostics(
+    params: dict,
+    min_dropout: float | None = 0.10,
+    max_lr: float = 1.5e-3,
+    min_weight_decay: float = 3e-6,
+) -> tuple[int, list[str]]:
+    """Return (violation_count, reasons) flagging validation-overfit or brittle edge trials."""
+    violations: list[str] = []
+    if "max_depth" in params:
+        if int(params["max_depth"]) >= 7:
+            violations.append(f"max_depth={params['max_depth']}>=7")
+        if float(params.get("subsample", 1.0)) > 0.95:
+            violations.append(f"subsample={float(params['subsample']):.2f}>0.95")
+        if float(params.get("reg_lambda", 1.0)) < 1e-2:
+            violations.append(f"reg_lambda={float(params['reg_lambda']):.1e}<1e-2")
+        return len(violations), violations
+
+    if min_dropout is not None and min_dropout > 0.0 and ("dropout_rate" in params or "dropout" in params):
+        dr = float(params.get("dropout_rate", params.get("dropout", 0.0)))
+        if dr + 1e-9 < float(min_dropout):
+            violations.append(f"dropout={dr:.2f}<{float(min_dropout):.2f}")
+
+    if "learning_rate" in params and float(params["learning_rate"]) > max_lr:
+        violations.append(f"lr={float(params['learning_rate']):.5f}>{max_lr:.4f}")
+
+    if "weight_decay" in params and float(params["weight_decay"]) < min_weight_decay:
+        violations.append(f"wd={float(params['weight_decay']):.1e}<{min_weight_decay:.0e}")
+
+    return len(violations), violations
+
+
+def _compute_medoid_distances(candidates: list[dict]) -> list[float]:
+    """Normalized L1 distance from each candidate to the median across varying continuous hyperparameters."""
+    if len(candidates) <= 1:
+        return [0.0 for _ in candidates]
+
+    log_keys = {
+        "learning_rate",
+        "weight_decay",
+        "attn_orthogonal_reg",
+        "inter_head_orthogonal_reg",
+        "eeo_orthogonal_reg",
+        "reg_alpha",
+        "reg_lambda",
+    }
+    lin_keys = {
+        "dropout_rate",
+        "dropout",
+        "loss_alpha",
+        "peak_weight",
+        "under_asym",
+        "subsample",
+        "colsample_bytree",
+        "min_child_weight",
+    }
+
+    vectors: list[dict[str, float]] = [{} for _ in candidates]
+    for key in sorted(log_keys | lin_keys):
+        vals: list[float] = []
+        idxs: list[int] = []
+        for idx, entry in enumerate(candidates):
+            p = entry["params"]
+            if key not in p or p[key] is None:
+                continue
+            v = float(p[key])
+            if key in log_keys:
+                if v <= 0.0:
+                    continue
+                v = math.log10(v)
+            vals.append(v)
+            idxs.append(idx)
+        if len(vals) < 2:
+            continue
+        span = max(vals) - min(vals)
+        if span <= 1e-12:
+            continue
+        med = statistics.median(vals)
+        for idx, v in zip(idxs, vals):
+            vectors[idx][key] = abs(v - med) / span
+
+    distances: list[float] = []
+    for vec in vectors:
+        distances.append(sum(vec.values()) / len(vec) if vec else 0.0)
+    return distances
+
+
 def select_parsimonious_params(
     hpo_data: dict,
     epsilon: float = 0.01,
-    min_dropout: float | None = None,
+    min_dropout: float | None = 0.10,
+    selection_mode: str = "safest",
     default_model_name: str = "00_hpo_tfm_custom_pytorch",
     default_version: str = "v10_structural_eeo_zi_nonneg",
 ) -> dict:
     """
-    Select parsimonious hyperparameters from an Optuna HPO summary JSON using the
-    epsilon-tolerance rule (Hastie et al., 2009):
+    Select parsimonious / safest hyperparameters from an Optuna HPO summary JSON
+    using the epsilon-tolerance rule (Hastie et al., 2009):
       - Identify all top trials within (1 + epsilon) * best_val_loss.
-      - Prefer lowest architectural capacity score, optionally preferring
-        dropout_rate/dropout >= min_dropout, breaking ties by lowest val_loss.
+      - Prefer zero/minimal safety violations (dropout >= min_dropout, stable lr/wd).
+      - Prefer lowest architectural capacity score.
+      - In 'safest' mode, break remaining ties via flat-minimum medoid proximity
+        (+ mild validation loss term) instead of brittle Rank-1 edge spikes.
     """
     candidates = list(hpo_data.get("top_10_trials") or [])
     if not candidates:
@@ -172,17 +263,40 @@ def select_parsimonious_params(
     if not in_band:
         in_band = [min(candidates, key=lambda t: float(t["val_loss"]))]
 
-    def _sort_key(trial_entry: dict):
-        p = trial_entry["params"]
-        cap = _capacity_score(p)
-        val = float(trial_entry["val_loss"])
-        if min_dropout is not None:
-            dropout_val = float(p.get("dropout_rate", p.get("dropout", 0.0)))
-            drop_penalty = 0 if dropout_val >= float(min_dropout) else 1
-            return (cap, drop_penalty, val)
-        return (cap, val)
+    if selection_mode == "safest":
+        diags = [_safety_diagnostics(t["params"], min_dropout=min_dropout) for t in in_band]
+        caps = [_capacity_score(t["params"]) for t in in_band]
+        min_tier = min((diags[i][0], caps[i]) for i in range(len(in_band)))
+        tied_indices = [i for i in range(len(in_band)) if (diags[i][0], caps[i]) == min_tier]
+        tied_entries = [in_band[i] for i in tied_indices]
+        medoid_dists = _compute_medoid_distances(tied_entries)
+        min_tied_val = min(float(t["val_loss"]) for t in tied_entries)
+        val_scale = max(min_tied_val * max(float(epsilon), 1e-6), 1e-9)
 
-    selected = min(in_band, key=_sort_key)
+        best_pos = min(
+            range(len(tied_entries)),
+            key=lambda j: (
+                medoid_dists[j] + 0.25 * ((float(tied_entries[j]["val_loss"]) - min_tied_val) / val_scale),
+                float(tied_entries[j]["val_loss"]),
+            ),
+        )
+        selected_idx = tied_indices[best_pos]
+        selected = in_band[selected_idx]
+        selected_violations = diags[selected_idx][1]
+    else:
+        def _sort_key(trial_entry: dict):
+            p = trial_entry["params"]
+            cap = _capacity_score(p)
+            val = float(trial_entry["val_loss"])
+            if min_dropout is not None and min_dropout > 0.0:
+                dropout_val = float(p.get("dropout_rate", p.get("dropout", 0.0)))
+                drop_penalty = 0 if dropout_val + 1e-9 >= float(min_dropout) else 1
+                return (cap, drop_penalty, val)
+            return (cap, val)
+
+        selected = min(in_band, key=_sort_key)
+        selected_violations = _safety_diagnostics(selected["params"], min_dropout=min_dropout)[1]
+
     selected_val_loss = float(selected["val_loss"])
     delta_pct = ((selected_val_loss - best_val_loss) / best_val_loss * 100.0) if best_val_loss > 0 else 0.0
 
@@ -193,27 +307,30 @@ def select_parsimonious_params(
             "val_loss": float(t["val_loss"]),
             "capacity_score": _capacity_score(t["params"]),
             "dropout_rate": float(t["params"].get("dropout_rate", t["params"].get("dropout", 0.0))),
+            "safety_violations": _safety_diagnostics(t["params"], min_dropout=min_dropout)[1],
         }
         for idx, t in enumerate(in_band)
     ]
 
+    mode_label = "safest medoid-parsimonious" if selection_mode == "safest" else "minimal-loss parsimonious"
     if selected_val_loss == best_val_loss:
         rationale = (
             f"Selected Rank {selected.get('rank', 1)} Trial {selected.get('trial_number', -1)} "
-            f"(val_loss={selected_val_loss:.6f}) as minimal-loss parsimonious optimum "
+            f"(val_loss={selected_val_loss:.6f}) as {mode_label} optimum "
             f"among {len(in_band)} candidate(s) within epsilon={epsilon:.2%} tolerance."
         )
     else:
         rationale = (
             f"Selected Rank {selected.get('rank', -1)} Trial {selected.get('trial_number', -1)} "
             f"(val_loss={selected_val_loss:.6f}, +{delta_pct:.3f}% vs best={best_val_loss:.6f}) "
-            f"from {len(in_band)} candidate(s) within epsilon={epsilon:.2%} parsimony band."
+            f"as {mode_label} choice from {len(in_band)} candidate(s) within epsilon={epsilon:.2%} band."
         )
 
     return {
         "model_name": hpo_data.get("model_name", default_model_name),
         "version": hpo_data.get("architecture_version") or hpo_data.get("version") or default_version,
         "dataset": hpo_data.get("dataset"),
+        "selection_mode": selection_mode,
         "selected_trial_number": int(selected.get("trial_number", -1)),
         "selected_rank": int(selected.get("rank", -1)),
         "selected_val_loss": selected_val_loss,
@@ -221,6 +338,7 @@ def select_parsimonious_params(
         "delta_pct": delta_pct,
         "epsilon": float(epsilon),
         "min_dropout": min_dropout,
+        "safety_violations": selected_violations,
         "candidates_in_band": band_summary,
         "rationale": rationale,
         "selected_params": dict(selected["params"]),
@@ -265,6 +383,7 @@ def _run_single_model(model_id: str, args: argparse.Namespace, base_env: dict, d
         hpo_data,
         epsilon=args.epsilon,
         min_dropout=args.min_dropout,
+        selection_mode=args.selection_mode,
         default_model_name=spec["default_model_name"],
         default_version=spec["default_version"],
     )
@@ -320,8 +439,14 @@ def main() -> int:
     parser.add_argument(
         "--min-dropout",
         type=float,
-        default=None,
-        help="Optional dropout_rate/dropout preference threshold within the epsilon band.",
+        default=0.10,
+        help="Minimum safe dropout threshold within the epsilon band (default: 0.10; set <=0 to disable).",
+    )
+    parser.add_argument(
+        "--selection-mode",
+        choices=["safest", "parsimony"],
+        default="safest",
+        help="Selection rule within the epsilon band: 'safest' (safety floor + flat-basin medoid) or 'parsimony' (legacy).",
     )
     parser.add_argument(
         "--n-trials",
