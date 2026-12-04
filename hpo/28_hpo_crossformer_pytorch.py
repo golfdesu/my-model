@@ -470,7 +470,7 @@ def objective(trial):
     )
 
     epochs = 30
-    patience = 10
+    patience = 7
     best_val_loss = float('inf')
     patience_counter = 0
     n_train = X_train_dev.size(0)

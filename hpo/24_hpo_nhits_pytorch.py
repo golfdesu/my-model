@@ -342,14 +342,14 @@ def objective(trial):
     optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay, fused=(device.type == 'cuda'))
 
     epochs = 40
-    patience = 8
+    patience = 7
     patience_counter = 0
     best_val_loss = float('inf')
     n_train = X_train_dev.size(0)
     n_val = X_val_dev.size(0)
     eval_bs = max(batch_size, 256)
 
-    for epoch in range(epochs):
+    for epoch in range(1, epochs + 1):
         model.train()
         perm = torch.randperm(n_train, device=device)
         for start in range(0, n_train, batch_size):

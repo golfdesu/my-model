@@ -227,7 +227,7 @@ def objective(trial):
     optimizer = make_adam_optimizer(model.parameters(), lr=learning_rate, weight_decay=weight_decay, dev=device)
 
     epochs = 30
-    patience = 10
+    patience = 7
     patience_counter = 0
     best_val_loss = float('inf')
     n_batches_train = n_train // batch_size
@@ -304,12 +304,12 @@ if __name__ == '__main__':
     print("=" * 65)
     print(f"Dataset   : {data_path} (Target: {dataset_name_tag})")
     print(f"Trials    : {HPO_N_TRIALS} Trials (Full Search Space on 100% Chronological Splits)")
-    print("Pruner    : MedianPruner (Startup=10, Warmup=10)\n")
+    print("Pruner    : MedianPruner (Startup=10, Warmup=8)\n")
     optuna.logging.set_verbosity(optuna.logging.INFO)
 
     study = optuna.create_study(
         sampler=optuna.samplers.TPESampler(seed=42),
-        pruner=optuna.pruners.MedianPruner(n_startup_trials=10, n_warmup_steps=10),
+        pruner=optuna.pruners.MedianPruner(n_startup_trials=10, n_warmup_steps=8),
         direction="minimize",
         study_name=f"00_hpo_tfm_custom_pytorch_v9_{dataset_name_tag}"
     )

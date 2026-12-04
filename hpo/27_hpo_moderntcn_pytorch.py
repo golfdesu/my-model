@@ -389,7 +389,7 @@ def objective(trial):
     optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay, fused=(device.type == 'cuda'))
 
     epochs = 30
-    patience = 10
+    patience = 7
     best_val_loss = float('inf')
     patience_counter = 0
     n_train = X_train_dev.size(0)

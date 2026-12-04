@@ -284,9 +284,9 @@ def objective(trial):
     criterion = nn.MSELoss()
     optimizer = optim.Adam(model.parameters(), lr=learning_rate, weight_decay=weight_decay, fused=(device.type == 'cuda'))
 
-    # Extended FULL Search: 30 Epochs with Early Stopping patience = 10
+    # Extended FULL Search: 30 Epochs with Early Stopping patience = 7
     epochs = 30
-    patience = 10
+    patience = 7
     patience_counter = 0
     best_val_loss = float('inf')
     n_train = X_train_dev.size(0)
@@ -337,7 +337,7 @@ if __name__ == '__main__':
 
     study = optuna.create_study(
         sampler=optuna.samplers.TPESampler(seed=42),
-        pruner=optuna.pruners.MedianPruner(n_startup_trials=10, n_warmup_steps=10),
+        pruner=optuna.pruners.MedianPruner(n_startup_trials=10, n_warmup_steps=8),
         direction="minimize",
         study_name="06_hpo_ptst_pytorch_full"
     )

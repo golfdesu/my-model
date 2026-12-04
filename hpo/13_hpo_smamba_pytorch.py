@@ -323,7 +323,7 @@ def objective(trial):
     criterion = nn.MSELoss()
 
     epochs = 30
-    patience = 10
+    patience = 7
     patience_counter = 0
     best_val_loss = float('inf')
     n_train = X_train_dev.size(0)
@@ -378,7 +378,7 @@ if __name__ == '__main__':
 
     study = optuna.create_study(
         sampler=optuna.samplers.TPESampler(seed=42),
-        pruner=optuna.pruners.MedianPruner(n_startup_trials=10, n_warmup_steps=10),
+        pruner=optuna.pruners.MedianPruner(n_startup_trials=10, n_warmup_steps=8),
         direction="minimize",
         study_name="13_hpo_smamba_pytorch_full"
     )
