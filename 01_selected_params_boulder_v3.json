@@ -1,0 +1,60 @@
+{
+    "model_name": "01_hpo_tfm_pytorch",
+    "version": "canonical_vaswani2017_encoder",
+    "dataset": "boulder_v3",
+    "selection_mode": "safest",
+    "selected_trial_number": 41,
+    "selected_rank": 2,
+    "selected_val_loss": 0.015597107820212841,
+    "best_val_loss": 0.015572646632790565,
+    "delta_pct": 0.1570779071732663,
+    "epsilon": 0.01,
+    "min_dropout": 0.1,
+    "safety_violations": [],
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 6,
+            "val_loss": 0.015572646632790565,
+            "capacity_score": 131072,
+            "dropout_rate": 0.15000000000000002,
+            "safety_violations": []
+        },
+        {
+            "rank": 2,
+            "trial_number": 41,
+            "val_loss": 0.015597107820212841,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1,
+            "safety_violations": []
+        },
+        {
+            "rank": 3,
+            "trial_number": 44,
+            "val_loss": 0.015633581206202507,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1,
+            "safety_violations": []
+        },
+        {
+            "rank": 4,
+            "trial_number": 40,
+            "val_loss": 0.015720762312412262,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1,
+            "safety_violations": []
+        }
+    ],
+    "rationale": "Selected Rank 2 Trial 41 (val_loss=0.015597, +0.157% vs best=0.015573) as safest medoid-parsimonious choice from 4 candidate(s) within epsilon=1.00% band.",
+    "selected_params": {
+        "d_model": 128,
+        "num_heads": 8,
+        "d_ff_mult": 4,
+        "num_layers": 2,
+        "dropout_rate": 0.1,
+        "learning_rate": 0.00018581520015339354,
+        "weight_decay": 3.192979953253297e-05,
+        "batch_size": 32
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/01_hpo_tfm_pytorch_best_params_boulder_v3.json"
+}

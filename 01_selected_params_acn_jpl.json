@@ -1,0 +1,36 @@
+{
+    "model_name": "01_hpo_tfm_pytorch",
+    "version": "canonical_vaswani2017_encoder",
+    "dataset": "acn_jpl",
+    "selection_mode": "safest",
+    "selected_trial_number": 16,
+    "selected_rank": 1,
+    "selected_val_loss": 0.00846434198319912,
+    "best_val_loss": 0.00846434198319912,
+    "delta_pct": 0.0,
+    "epsilon": 0.01,
+    "min_dropout": 0.1,
+    "safety_violations": [],
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 16,
+            "val_loss": 0.00846434198319912,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1,
+            "safety_violations": []
+        }
+    ],
+    "rationale": "Selected Rank 1 Trial 16 (val_loss=0.008464) as safest medoid-parsimonious optimum among 1 candidate(s) within epsilon=1.00% tolerance.",
+    "selected_params": {
+        "d_model": 128,
+        "num_heads": 8,
+        "d_ff_mult": 4,
+        "num_layers": 2,
+        "dropout_rate": 0.1,
+        "learning_rate": 0.00024411485271580183,
+        "weight_decay": 0.00013494995614948417,
+        "batch_size": 32
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/01_hpo_tfm_pytorch_best_params_acn_jpl.json"
+}

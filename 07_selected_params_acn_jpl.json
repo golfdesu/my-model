@@ -1,0 +1,60 @@
+{
+    "model_name": "07_hpo_itfm_pytorch",
+    "version": "canonical_itransformer_iclr2024",
+    "dataset": "acn_jpl",
+    "selection_mode": "safest",
+    "selected_trial_number": 35,
+    "selected_rank": 1,
+    "selected_val_loss": 0.006945248693227768,
+    "best_val_loss": 0.006945248693227768,
+    "delta_pct": 0.0,
+    "epsilon": 0.01,
+    "min_dropout": 0.1,
+    "safety_violations": [
+        "wd=1.8e-06<3e-06"
+    ],
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 35,
+            "val_loss": 0.006945248693227768,
+            "capacity_score": 131072,
+            "dropout_rate": 0.2,
+            "safety_violations": [
+                "wd=1.8e-06<3e-06"
+            ]
+        },
+        {
+            "rank": 2,
+            "trial_number": 9,
+            "val_loss": 0.006954526994377375,
+            "capacity_score": 131072,
+            "dropout_rate": 0.2,
+            "safety_violations": [
+                "wd=1.5e-06<3e-06"
+            ]
+        },
+        {
+            "rank": 3,
+            "trial_number": 34,
+            "val_loss": 0.006969598587602377,
+            "capacity_score": 131072,
+            "dropout_rate": 0.2,
+            "safety_violations": [
+                "wd=1.7e-06<3e-06"
+            ]
+        }
+    ],
+    "rationale": "Selected Rank 1 Trial 35 (val_loss=0.006945) as safest medoid-parsimonious optimum among 3 candidate(s) within epsilon=1.00% tolerance.",
+    "selected_params": {
+        "d_model": 128,
+        "num_heads": 8,
+        "d_ff_mult": 4,
+        "num_layers": 2,
+        "dropout_rate": 0.2,
+        "learning_rate": 0.0008383714835089771,
+        "weight_decay": 1.7940412388214606e-06,
+        "batch_size": 32
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/07_hpo_itfm_pytorch_best_params_acn_jpl.json"
+}

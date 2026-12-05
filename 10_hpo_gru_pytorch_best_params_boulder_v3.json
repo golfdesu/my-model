@@ -1,0 +1,147 @@
+{
+    "model_name": "10_hpo_gru_pytorch",
+    "search_mode": "FULL_100_PERCENT",
+    "dataset": "boulder_v3",
+    "best_trial_number": 24,
+    "best_val_loss": 0.01573595404624939,
+    "best_params": {
+        "d_model": 128,
+        "num_layers": 2,
+        "dropout_rate": 0.1,
+        "learning_rate": 0.00030281405151758316,
+        "weight_decay": 3.386865182023093e-05,
+        "batch_size": 32
+    },
+    "top_10_trials": [
+        {
+            "rank": 1,
+            "trial_number": 24,
+            "val_loss": 0.01573595404624939,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.1,
+                "learning_rate": 0.00030281405151758316,
+                "weight_decay": 3.386865182023093e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 2,
+            "trial_number": 30,
+            "val_loss": 0.015767831355333328,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.15000000000000002,
+                "learning_rate": 0.00019671571273208012,
+                "weight_decay": 5.7219440348621094e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 3,
+            "trial_number": 42,
+            "val_loss": 0.01580275036394596,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.2,
+                "learning_rate": 0.0003565853069702731,
+                "weight_decay": 5.110490070913877e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 4,
+            "trial_number": 47,
+            "val_loss": 0.015870679169893265,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.15000000000000002,
+                "learning_rate": 0.00037270085746483005,
+                "weight_decay": 3.474627757262348e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 5,
+            "trial_number": 12,
+            "val_loss": 0.01593322493135929,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.15000000000000002,
+                "learning_rate": 0.00014231341981942982,
+                "weight_decay": 2.5857186936425463e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 6,
+            "trial_number": 45,
+            "val_loss": 0.01594656892120838,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.15000000000000002,
+                "learning_rate": 0.0002833677736733207,
+                "weight_decay": 4.477808713188772e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 7,
+            "trial_number": 27,
+            "val_loss": 0.015961498022079468,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.1,
+                "learning_rate": 0.00029574430682672984,
+                "weight_decay": 1.655992670623587e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 8,
+            "trial_number": 37,
+            "val_loss": 0.016091447323560715,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.2,
+                "learning_rate": 0.00035082174278317315,
+                "weight_decay": 2.461578522360892e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 9,
+            "trial_number": 7,
+            "val_loss": 0.016123006120324135,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.1,
+                "learning_rate": 0.0003135775732257748,
+                "weight_decay": 2.9204338471814107e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 10,
+            "trial_number": 28,
+            "val_loss": 0.016178658232092857,
+            "params": {
+                "d_model": 128,
+                "num_layers": 2,
+                "dropout_rate": 0.15000000000000002,
+                "learning_rate": 0.0001190612857358143,
+                "weight_decay": 1.2324440313875897e-05,
+                "batch_size": 32
+            }
+        }
+    ]
+}

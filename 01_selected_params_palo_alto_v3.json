@@ -1,0 +1,46 @@
+{
+    "model_name": "01_hpo_tfm_pytorch",
+    "version": "canonical_vaswani2017_encoder",
+    "dataset": "palo_alto_v3",
+    "selection_mode": "safest",
+    "selected_trial_number": 7,
+    "selected_rank": 1,
+    "selected_val_loss": 0.007467122748494148,
+    "best_val_loss": 0.007467122748494148,
+    "delta_pct": 0.0,
+    "epsilon": 0.01,
+    "min_dropout": 0.1,
+    "safety_violations": [],
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 7,
+            "val_loss": 0.007467122748494148,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1,
+            "safety_violations": []
+        },
+        {
+            "rank": 2,
+            "trial_number": 48,
+            "val_loss": 0.007541459985077381,
+            "capacity_score": 131072,
+            "dropout_rate": 0.1,
+            "safety_violations": [
+                "wd=1.6e-06<3e-06"
+            ]
+        }
+    ],
+    "rationale": "Selected Rank 1 Trial 7 (val_loss=0.007467) as safest medoid-parsimonious optimum among 2 candidate(s) within epsilon=1.00% tolerance.",
+    "selected_params": {
+        "d_model": 128,
+        "num_heads": 8,
+        "d_ff_mult": 4,
+        "num_layers": 2,
+        "dropout_rate": 0.1,
+        "learning_rate": 0.00019594972058679176,
+        "weight_decay": 1.2562773503807034e-05,
+        "batch_size": 32
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/01_hpo_tfm_pytorch_best_params_palo_alto_v3.json"
+}
