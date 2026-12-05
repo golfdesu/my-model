@@ -541,7 +541,9 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
     }
     with open(output_json_filename, "w", encoding="utf-8") as f:
         json.dump(results_data, f, indent=2)
-    print(f"Successfully saved SEED {SEED} results to {output_json_filename} (Runtime: {seed_duration}s)")
+    with open(output_json_dataset_filename, "w", encoding="utf-8") as f:
+        json.dump(results_data, f, indent=2)
+    print(f"Successfully saved SEED {SEED} results to {output_json_filename} & {output_json_dataset_filename} (Runtime: {seed_duration}s)")
     gc.collect()
 
 # Final Summary Across Seeds
@@ -549,8 +551,9 @@ all_predictions["y_true"] = y_test_seq_unscaled.astype(np.float32)
 pred_stack = np.stack([all_predictions[f"seed_{s}"] for s in SEEDS], axis=0)
 all_predictions["pred_mean"] = np.mean(pred_stack, axis=0).astype(np.float32)
 all_predictions["pred_std"] = np.std(pred_stack, axis=0).astype(np.float32)
-np.savez_compressed(f"13_smamba_baseline_pytorch_predictions.npz", **all_predictions)
-print(f"Successfully saved all seed predictions to 13_smamba_baseline_pytorch_predictions.npz")
+np.savez_compressed(output_npz_filename, **all_predictions)
+np.savez_compressed(output_npz_dataset_filename, **all_predictions)
+print(f"Successfully saved all seed predictions to {output_npz_filename} & {output_npz_dataset_filename}")
 
 print(f"\n======================================================================")
 print(f"FINAL SUMMARY ACROSS {len(SEEDS)} SEEDS — 13_smamba_baseline_pytorch")
@@ -585,5 +588,7 @@ results_data["config"] = {
 results_data["summary"] = summary_dict
 with open(output_json_filename, "w", encoding="utf-8") as f:
     json.dump(results_data, f, indent=2)
-print(f"Successfully saved final results to {output_json_filename}")
+with open(output_json_dataset_filename, "w", encoding="utf-8") as f:
+    json.dump(results_data, f, indent=2)
+print(f"Successfully saved final results to {output_json_filename} & {output_json_dataset_filename}")
 print(f"\nFinished running all {len(SEEDS)} SEEDs for 13_smamba_baseline_pytorch!")
