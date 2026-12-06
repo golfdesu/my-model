@@ -1,0 +1,59 @@
+{
+    "model_name": "17_hpo_xgboost",
+    "version": "canonical_xgboost_kdd2016",
+    "dataset": "acn_caltech_v3",
+    "selection_mode": "safest",
+    "selected_trial_number": 40,
+    "selected_rank": 4,
+    "selected_val_loss": 5.47169041633606,
+    "best_val_loss": 5.417893091837565,
+    "delta_pct": 0.992956553157972,
+    "epsilon": 0.01,
+    "min_dropout": 0.1,
+    "safety_violations": [],
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 45,
+            "val_loss": 5.417893091837565,
+            "capacity_score": 4933,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 2,
+            "trial_number": 36,
+            "val_loss": 5.460712750752767,
+            "capacity_score": 4967,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 3,
+            "trial_number": 39,
+            "val_loss": 5.471511046091716,
+            "capacity_score": 3959,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 4,
+            "trial_number": 40,
+            "val_loss": 5.47169041633606,
+            "capacity_score": 3935,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        }
+    ],
+    "rationale": "Selected Rank 4 Trial 40 (val_loss=5.471690, +0.993% vs best=5.417893) as safest medoid-parsimonious choice from 4 candidate(s) within epsilon=1.00% band.",
+    "selected_params": {
+        "learning_rate": 0.10871503836466563,
+        "max_depth": 4,
+        "min_child_weight": 6.599037563092626,
+        "subsample": 0.6509058931943593,
+        "colsample_bytree": 0.9063901650541633,
+        "reg_alpha": 0.008011056348965326,
+        "reg_lambda": 4.656737329329266
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/17_hpo_xgboost_best_params_acn_caltech_v3.json"
+}

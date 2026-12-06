@@ -1,0 +1,40 @@
+{
+    "model_name": "27_hpo_moderntcn_pytorch",
+    "version": "canonical_moderntcn_iclr2024",
+    "dataset": "acn_jpl",
+    "selection_mode": "safest",
+    "selected_trial_number": 27,
+    "selected_rank": 1,
+    "selected_val_loss": 0.012582792900502682,
+    "best_val_loss": 0.012582792900502682,
+    "delta_pct": 0.0,
+    "epsilon": 0.01,
+    "min_dropout": 0.1,
+    "safety_violations": [
+        "lr=0.00200>0.0015"
+    ],
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 27,
+            "val_loss": 0.012582792900502682,
+            "capacity_score": 3211264,
+            "dropout_rate": 0.15,
+            "safety_violations": [
+                "lr=0.00200>0.0015"
+            ]
+        }
+    ],
+    "rationale": "Selected Rank 1 Trial 27 (val_loss=0.012583) as safest medoid-parsimonious optimum among 1 candidate(s) within epsilon=1.00% tolerance.",
+    "selected_params": {
+        "d_model": 128,
+        "kernel_size": 49,
+        "num_layers": 2,
+        "ffn_ratio": 2,
+        "dropout": 0.15,
+        "learning_rate": 0.001996486731330905,
+        "weight_decay": 0.00031250369738365874,
+        "batch_size": 32
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/27_hpo_moderntcn_pytorch_best_params_acn_jpl.json"
+}

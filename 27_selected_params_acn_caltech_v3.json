@@ -1,0 +1,76 @@
+{
+    "model_name": "27_hpo_moderntcn_pytorch",
+    "version": "canonical_moderntcn_iclr2024",
+    "dataset": "acn_caltech_v3",
+    "selection_mode": "safest",
+    "selected_trial_number": 19,
+    "selected_rank": 3,
+    "selected_val_loss": 0.0035733443219214678,
+    "best_val_loss": 0.003573065623641014,
+    "delta_pct": 0.007799976541423935,
+    "epsilon": 0.01,
+    "min_dropout": 0.1,
+    "safety_violations": [],
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 43,
+            "val_loss": 0.003573065623641014,
+            "capacity_score": 3211264,
+            "dropout_rate": 0.1,
+            "safety_violations": [
+                "wd=1.6e-06<3e-06"
+            ]
+        },
+        {
+            "rank": 2,
+            "trial_number": 25,
+            "val_loss": 0.003573123598471284,
+            "capacity_score": 3211264,
+            "dropout_rate": 0.1,
+            "safety_violations": [
+                "lr=0.00161>0.0015"
+            ]
+        },
+        {
+            "rank": 3,
+            "trial_number": 19,
+            "val_loss": 0.0035733443219214678,
+            "capacity_score": 3211264,
+            "dropout_rate": 0.1,
+            "safety_violations": []
+        },
+        {
+            "rank": 4,
+            "trial_number": 42,
+            "val_loss": 0.003592100692912936,
+            "capacity_score": 3211264,
+            "dropout_rate": 0.1,
+            "safety_violations": [
+                "wd=1.0e-06<3e-06"
+            ]
+        },
+        {
+            "rank": 5,
+            "trial_number": 33,
+            "val_loss": 0.003592898603528738,
+            "capacity_score": 3211264,
+            "dropout_rate": 0.1,
+            "safety_violations": [
+                "lr=0.00157>0.0015"
+            ]
+        }
+    ],
+    "rationale": "Selected Rank 3 Trial 19 (val_loss=0.003573, +0.008% vs best=0.003573) as safest medoid-parsimonious choice from 5 candidate(s) within epsilon=1.00% band.",
+    "selected_params": {
+        "d_model": 128,
+        "kernel_size": 49,
+        "num_layers": 2,
+        "ffn_ratio": 2,
+        "dropout": 0.1,
+        "learning_rate": 0.001330868280238782,
+        "weight_decay": 3.2174888110666125e-05,
+        "batch_size": 32
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/27_hpo_moderntcn_pytorch_best_params_acn_caltech_v3.json"
+}

@@ -1,0 +1,158 @@
+{
+    "model_name": "24_hpo_nhits_pytorch",
+    "search_mode": "FULL_100_PERCENT",
+    "dataset": "acn_jpl",
+    "best_trial_number": 1,
+    "best_val_loss": 0.009161628782749176,
+    "best_params": {
+        "hidden_dim": 128,
+        "n_layers": 2,
+        "pooling_config": "fine_4_2_1",
+        "dropout": 0.1,
+        "learning_rate": 0.0001724089219582153,
+        "weight_decay": 3.549878832196506e-06,
+        "batch_size": 32
+    },
+    "top_10_trials": [
+        {
+            "rank": 1,
+            "trial_number": 1,
+            "val_loss": 0.009161628782749176,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.1,
+                "learning_rate": 0.0001724089219582153,
+                "weight_decay": 3.549878832196506e-06,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 2,
+            "trial_number": 34,
+            "val_loss": 0.009181174449622631,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.1,
+                "learning_rate": 0.00018104626837673433,
+                "weight_decay": 2.654208364486325e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 3,
+            "trial_number": 33,
+            "val_loss": 0.009182157926261425,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.1,
+                "learning_rate": 0.00018034190822189923,
+                "weight_decay": 1.8396766202411272e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 4,
+            "trial_number": 41,
+            "val_loss": 0.009182696230709553,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.1,
+                "learning_rate": 0.0001801850919879207,
+                "weight_decay": 8.471139164218864e-06,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 5,
+            "trial_number": 30,
+            "val_loss": 0.00918593630194664,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.1,
+                "learning_rate": 0.00017931699647653565,
+                "weight_decay": 7.499252081098406e-06,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 6,
+            "trial_number": 31,
+            "val_loss": 0.009188680909574032,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.1,
+                "learning_rate": 0.00018189589703099796,
+                "weight_decay": 7.485749962813738e-06,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 7,
+            "trial_number": 44,
+            "val_loss": 0.00919765792787075,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.1,
+                "learning_rate": 0.0001682180495376277,
+                "weight_decay": 5.1932108021371055e-06,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 8,
+            "trial_number": 37,
+            "val_loss": 0.009201014414429665,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.15,
+                "learning_rate": 0.0001785946691224222,
+                "weight_decay": 3.49684014471186e-05,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 9,
+            "trial_number": 26,
+            "val_loss": 0.009240584447979927,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.1,
+                "learning_rate": 0.00012333700021293912,
+                "weight_decay": 3.959158614356894e-06,
+                "batch_size": 32
+            }
+        },
+        {
+            "rank": 10,
+            "trial_number": 24,
+            "val_loss": 0.009243730455636978,
+            "params": {
+                "hidden_dim": 128,
+                "n_layers": 2,
+                "pooling_config": "fine_4_2_1",
+                "dropout": 0.1,
+                "learning_rate": 0.00012303497194158342,
+                "weight_decay": 2.0060065812520956e-06,
+                "batch_size": 32
+            }
+        }
+    ]
+}

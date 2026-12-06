@@ -1,0 +1,107 @@
+{
+    "model_name": "17_hpo_xgboost",
+    "version": "canonical_xgboost_kdd2016",
+    "dataset": "boulder_v3",
+    "selection_mode": "safest",
+    "selected_trial_number": 32,
+    "selected_rank": 5,
+    "selected_val_loss": 8.520910104115805,
+    "best_val_loss": 8.510949293772379,
+    "delta_pct": 0.1170352448311985,
+    "epsilon": 0.01,
+    "min_dropout": 0.1,
+    "safety_violations": [],
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 13,
+            "val_loss": 8.510949293772379,
+            "capacity_score": 2944,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 2,
+            "trial_number": 11,
+            "val_loss": 8.511760711669922,
+            "capacity_score": 2943,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 3,
+            "trial_number": 4,
+            "val_loss": 8.520143985748291,
+            "capacity_score": 2936,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 4,
+            "trial_number": 43,
+            "val_loss": 8.520272254943848,
+            "capacity_score": 2931,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 5,
+            "trial_number": 32,
+            "val_loss": 8.520910104115805,
+            "capacity_score": 2912,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 6,
+            "trial_number": 33,
+            "val_loss": 8.523126125335693,
+            "capacity_score": 2938,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 7,
+            "trial_number": 41,
+            "val_loss": 8.523823261260986,
+            "capacity_score": 2938,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 8,
+            "trial_number": 20,
+            "val_loss": 8.525702794392904,
+            "capacity_score": 2915,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 9,
+            "trial_number": 14,
+            "val_loss": 8.52625592549642,
+            "capacity_score": 2951,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        },
+        {
+            "rank": 10,
+            "trial_number": 16,
+            "val_loss": 8.526878833770752,
+            "capacity_score": 2950,
+            "dropout_rate": 0.0,
+            "safety_violations": []
+        }
+    ],
+    "rationale": "Selected Rank 5 Trial 32 (val_loss=8.520910, +0.117% vs best=8.510949) as safest medoid-parsimonious choice from 10 candidate(s) within epsilon=1.00% band.",
+    "selected_params": {
+        "learning_rate": 0.0536919924498694,
+        "max_depth": 3,
+        "min_child_weight": 8.816962835772568,
+        "subsample": 0.5788302486667088,
+        "colsample_bytree": 0.5350836049618333,
+        "reg_alpha": 1.6645001637984904,
+        "reg_lambda": 9.003589461673576
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/17_hpo_xgboost_best_params_boulder_v3.json"
+}

@@ -1,0 +1,107 @@
+{
+    "model_name": "24_hpo_nhits_pytorch",
+    "version": "canonical_nhits_aaai2023",
+    "dataset": "boulder_v3",
+    "selection_mode": "safest",
+    "selected_trial_number": 23,
+    "selected_rank": 2,
+    "selected_val_loss": 0.01567401923239231,
+    "best_val_loss": 0.015671424567699432,
+    "delta_pct": 0.016556661340326514,
+    "epsilon": 0.01,
+    "min_dropout": 0.1,
+    "safety_violations": [],
+    "candidates_in_band": [
+        {
+            "rank": 1,
+            "trial_number": 31,
+            "val_loss": 0.015671424567699432,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        },
+        {
+            "rank": 2,
+            "trial_number": 23,
+            "val_loss": 0.01567401923239231,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        },
+        {
+            "rank": 3,
+            "trial_number": 34,
+            "val_loss": 0.015691375359892845,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        },
+        {
+            "rank": 4,
+            "trial_number": 37,
+            "val_loss": 0.01569369249045849,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        },
+        {
+            "rank": 5,
+            "trial_number": 17,
+            "val_loss": 0.01570555381476879,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        },
+        {
+            "rank": 6,
+            "trial_number": 41,
+            "val_loss": 0.015718920156359673,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        },
+        {
+            "rank": 7,
+            "trial_number": 18,
+            "val_loss": 0.015720384195446968,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        },
+        {
+            "rank": 8,
+            "trial_number": 46,
+            "val_loss": 0.015722395852208138,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        },
+        {
+            "rank": 9,
+            "trial_number": 33,
+            "val_loss": 0.015723194926977158,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        },
+        {
+            "rank": 10,
+            "trial_number": 24,
+            "val_loss": 0.01572517305612564,
+            "capacity_score": 65536,
+            "dropout_rate": 0.2,
+            "safety_violations": []
+        }
+    ],
+    "rationale": "Selected Rank 2 Trial 23 (val_loss=0.015674, +0.017% vs best=0.015671) as safest medoid-parsimonious choice from 10 candidate(s) within epsilon=1.00% band.",
+    "selected_params": {
+        "hidden_dim": 128,
+        "n_layers": 2,
+        "pooling_config": "standard_8_4_1",
+        "dropout": 0.2,
+        "learning_rate": 0.0005131603374476338,
+        "weight_decay": 1.8552146138457236e-05,
+        "batch_size": 32
+    },
+    "source_hpo_json": "/home/690631079/project/my-model/24_hpo_nhits_pytorch_best_params_boulder_v3.json"
+}
