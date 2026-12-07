@@ -159,13 +159,13 @@ print(f"Dataset Loaded: {data_path} | Train Sequences: {n_train}, Val Sequences:
 print(f"Variates: {NUM_VARIATES} (Endogenous: {len(endo_indices)}, Exogenous: {len(exo_indices)})")
 
 # ==============================================================================
-# 2. Architectural Components (Shared Single Source of Truth: architectures.model00_v10)
+# 2. Architectural Components (Shared Single Source of Truth: architectures.model00_v11)
 # ==============================================================================
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from architectures.model00_v10 import (
+from architectures.model00_v11 import (
     RMSNorm,
     FastMHA,
     MultiScaleTemporalFrontEnd,
@@ -179,7 +179,7 @@ from architectures.model00_v10 import (
 
 
 # ==============================================================================
-# 3. Full Search Optuna Objective Function (Model 00 v10)
+# 3. Full Search Optuna Objective Function (Model 00 v11)
 # ==============================================================================
 def objective(trial):
     # Architecture Search (Locked for capacity parity across benchmarks)
@@ -200,9 +200,9 @@ def objective(trial):
     inter_head_orthogonal_reg = trial.suggest_float('inter_head_orthogonal_reg', 1e-6, 1e-3, log=True)
     eeo_orthogonal_reg        = trial.suggest_float('eeo_orthogonal_reg', 1e-5, 1e-2, log=True)
 
-    # v10 Loss & Physics Head Hyperparameters
+    # v11 Loss & Physics Head Hyperparameters
     loss_alpha    = trial.suggest_float('loss_alpha', 0.20, 0.70, step=0.05)
-    peak_weight   = trial.suggest_categorical('peak_weight', [0.0, 0.15, 0.30])
+    peak_weight   = trial.suggest_categorical('peak_weight', [0.10, 0.20, 0.35])
     under_asym    = trial.suggest_float('under_asym', 0.0, 0.3, step=0.1)
     softplus_beta = trial.suggest_categorical('softplus_beta', [5.0, 10.0, 15.0, 20.0])
 
@@ -221,7 +221,9 @@ def objective(trial):
         use_multiscale_frontend=False,
         use_zero_inflated=True,
         non_negative=True,
-        softplus_beta=softplus_beta
+        softplus_beta=softplus_beta,
+        use_rms_revin=True,
+        use_stretched_gate=True
     ).to(device)
 
     optimizer = make_adam_optimizer(model.parameters(), lr=learning_rate, weight_decay=weight_decay, dev=device)
@@ -250,7 +252,8 @@ def objective(trial):
                 beta=0.05,
                 peak_threshold_scaled=peak_threshold_scaled,
                 peak_weight=peak_weight,
-                under_asym=under_asym
+                under_asym=under_asym,
+                balanced_huber=True
             )
             ortho_loss = model.compute_vectorized_orthogonal_penalty(
                 strength=attn_orthogonal_reg * reg_mult,
@@ -274,7 +277,8 @@ def objective(trial):
                     alpha=0.5,
                     beta=0.05,
                     peak_threshold_scaled=None,
-                    peak_weight=0.0
+                    peak_weight=0.0,
+                    balanced_huber=True
                 )
                 val_loss_acc += v_loss.detach() * b_X.size(0)
         val_loss = float(val_loss_acc.item() / n_val)
@@ -300,7 +304,7 @@ def objective(trial):
 if __name__ == '__main__':
     HPO_N_TRIALS = int(os.environ.get('HPO_N_TRIALS', '50'))
     print("=" * 65)
-    print(f"🚀 Model 00 v9 Inverted Custom Transformer FULL HPO ({dataset_name_tag})")
+    print(f"🚀 Model 00 v11 Inverted Custom Transformer FULL HPO ({dataset_name_tag})")
     print("=" * 65)
     print(f"Dataset   : {data_path} (Target: {dataset_name_tag})")
     print(f"Trials    : {HPO_N_TRIALS} Trials (Full Search Space on 100% Chronological Splits)")
@@ -311,7 +315,7 @@ if __name__ == '__main__':
         sampler=optuna.samplers.TPESampler(seed=42),
         pruner=optuna.pruners.MedianPruner(n_startup_trials=10, n_warmup_steps=8),
         direction="minimize",
-        study_name=f"00_hpo_tfm_custom_pytorch_v9_{dataset_name_tag}"
+        study_name=f"00_hpo_tfm_custom_pytorch_v11_{dataset_name_tag}"
     )
 
     study.optimize(objective, n_trials=HPO_N_TRIALS)
@@ -341,7 +345,7 @@ if __name__ == '__main__':
 
     best_data = {
         "model_name": "00_hpo_tfm_custom_pytorch",
-        "version": "v10_structural_eeo_zi_nonneg",
+        "version": "v11_nonneg_rms_revin_ste",
         "search_mode": "FULL_100_PERCENT",
         "dataset": dataset_name_tag,
         "architecture_paradigm": "inverted_variate_centric_transformer",

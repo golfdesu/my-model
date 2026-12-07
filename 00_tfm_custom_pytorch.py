@@ -3,7 +3,7 @@
 
 # # 00_tfm_custom_pytorch.py
 # Model 00 (Proposed): Inverted Variate-Centric Custom Transformer in PyTorch (L=96, H=48)
-# Version: v10 (Structural Dual-Stream EEO w/ Gated Exogenous Cross-Attention + Zero-Inflated Regime-Gated Head)
+# Version: v11 (Zero-Preserving RMS Stationarization + Adaptive Scale Highway + Stretched-Sigmoid STE + EEO)
 # Key Architectural Mechanisms:
 # - Residual Multi-Scale Depthwise Temporal Front-End (k=3, 11, 25) on Endogenous Variates
 # - Structural Dual-Stream EEO Encoder: Endogenous Self-Attention + Gated Exogenous Cross-Attention + Endogenous-Only Readout
@@ -167,7 +167,7 @@ _REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from architectures.model00_v10 import (
+from architectures.model00_v11 import (
     RMSNorm,
     FastMHA,
     MultiScaleTemporalFrontEnd,
@@ -284,12 +284,15 @@ if params_json_path:
     params_source = params_json_path
     print(f"Loaded external hyperparameters from PARAMS_JSON: {params_json_path}")
 
-# v10 Architectural & Loss Controls (env-overridable for clean v10 ablations)
+# v11 Architectural & Loss Controls (env-overridable for clean v11 ablations)
 USE_MULTISCALE_FRONTEND = os.environ.get('V9_USE_MULTISCALE', '0') == '1'
 USE_ZERO_INFLATED_HEAD  = os.environ.get('V10_USE_ZERO_INFLATED', '1') == '1'
 NON_NEGATIVE_HEAD       = os.environ.get('V9_NON_NEGATIVE', '1') == '1'
 USE_EEO                 = os.environ.get('V9_USE_EEO', '1') == '1'
 USE_ORTHO               = os.environ.get('V9_USE_ORTHO', '1') == '1'
+USE_RMS_REVIN           = os.environ.get('V11_USE_RMS_REVIN', '1') == '1'
+USE_STRETCHED_GATE      = os.environ.get('V11_USE_STRETCHED_GATE', '1') == '1'
+BALANCED_HUBER          = os.environ.get('V11_BALANCED_HUBER', '1') == '1'
 SOFTPLUS_BETA           = float(os.environ.get('V9_SOFTPLUS_BETA', _DEFAULT_SOFTPLUS_BETA))
 LOSS_ALPHA              = float(os.environ.get('V9_LOSS_ALPHA', _DEFAULT_LOSS_ALPHA))
 PEAK_WEIGHT             = float(os.environ.get('V9_PEAK_WEIGHT', _DEFAULT_PEAK_WEIGHT))
@@ -313,20 +316,24 @@ output_npz_filename = f"{file_prefix}_predictions.npz"
 output_npz_dataset_filename = f"{file_prefix}{dataset_suffix}_predictions.npz"
 
 print(
-    f"v10 Controls -> tag='{ablation_tag_raw or 'full_v10'}', multiscale={USE_MULTISCALE_FRONTEND}, "
+    f"v11 Controls -> tag='{ablation_tag_raw or 'full_v11'}', multiscale={USE_MULTISCALE_FRONTEND}, "
+    f"rms_revin={USE_RMS_REVIN}, stretched_gate={USE_STRETCHED_GATE}, balanced_huber={BALANCED_HUBER}, "
     f"zero_inflated={USE_ZERO_INFLATED_HEAD}, non_neg={NON_NEGATIVE_HEAD}, "
     f"peak_w={PEAK_WEIGHT}, under_asym={UNDER_ASYM}, eeo={USE_EEO}, ortho={USE_ORTHO}"
 )
 
 results_data = {
     "model_name": file_prefix,
-    "ablation_tag": ablation_tag_raw or "full_v10",
+    "ablation_tag": ablation_tag_raw or "full_v11",
     "architecture_paradigm": "inverted_variate_centric_transformer",
     "base_model": "07_tfm_itfm_pytorch",
-    "version": "v10_structural_eeo_zi_nonneg",
+    "version": "v11_nonneg_rms_revin_ste",
     "params_source": params_source,
     "active_custom_features": (
-        (["residual_multiscale_temporal_frontend"] if USE_MULTISCALE_FRONTEND else []) + [
+        (["residual_multiscale_temporal_frontend"] if USE_MULTISCALE_FRONTEND else []) +
+        (["zero_preserving_rms_revin", "adaptive_scale_highway"] if USE_RMS_REVIN else []) +
+        (["stretched_sigmoid_ste_gate"] if USE_STRETCHED_GATE else []) +
+        (["scale_balanced_huber_mse_loss"] if BALANCED_HUBER else []) + [
             "inverted_variate_tokenization",
             "structural_dual_stream_eeo_cross_attention",
             "endogenous_only_readout_stream",
@@ -405,7 +412,9 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
         use_multiscale_frontend=USE_MULTISCALE_FRONTEND,
         use_zero_inflated=USE_ZERO_INFLATED_HEAD,
         non_negative=NON_NEGATIVE_HEAD,
-        softplus_beta=SOFTPLUS_BETA
+        softplus_beta=SOFTPLUS_BETA,
+        use_rms_revin=USE_RMS_REVIN,
+        use_stretched_gate=USE_STRETCHED_GATE
     ).to(device)
 
     total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -445,7 +454,8 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
                 beta=0.05,
                 peak_threshold_scaled=peak_threshold_scaled,
                 peak_weight=PEAK_WEIGHT,
-                under_asym=UNDER_ASYM
+                under_asym=UNDER_ASYM,
+                balanced_huber=BALANCED_HUBER
             )
             ortho_loss = model.compute_vectorized_orthogonal_penalty(
                 strength=ATTN_ORTHOGONAL_REG * reg_mult,
@@ -470,7 +480,9 @@ for seed_idx, SEED in enumerate(SEEDS, 1):
                 batch_X = X_val_dev[v_i : v_i + eval_batch_size]
                 batch_y = y_val_dev[v_i : v_i + eval_batch_size]
                 out = model(batch_X)
-                loss = compute_composite_forecast_loss(out, batch_y, alpha=0.5, beta=0.05)
+                loss = compute_composite_forecast_loss(
+                    out, batch_y, alpha=0.5, beta=0.05, balanced_huber=BALANCED_HUBER
+                )
                 val_loss_acc += loss.detach() * batch_X.size(0)
 
         val_loss = float(val_loss_acc.item() / n_val)
@@ -627,6 +639,9 @@ results_data["config"] = {
     "non_negative_head": NON_NEGATIVE_HEAD,
     "use_eeo": USE_EEO,
     "use_ortho": USE_ORTHO,
+    "use_rms_revin": USE_RMS_REVIN,
+    "use_stretched_gate": USE_STRETCHED_GATE,
+    "balanced_huber": BALANCED_HUBER,
     "softplus_beta": SOFTPLUS_BETA,
     "loss_alpha": LOSS_ALPHA,
     "peak_weight": PEAK_WEIGHT,

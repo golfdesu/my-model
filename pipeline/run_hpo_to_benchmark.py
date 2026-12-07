@@ -34,7 +34,7 @@ MODEL_REGISTRY = {
         "hpo_prefix": "00_hpo_tfm_custom_pytorch_best_params",
         "selected_prefix": "00_selected_params",
         "default_model_name": "00_hpo_tfm_custom_pytorch",
-        "default_version": "v10_structural_eeo_zi_nonneg",
+        "default_version": "v11_nonneg_rms_revin_ste",
     },
     "01": {
         "hpo_script": "hpo/01_hpo_tfm_pytorch.py",
